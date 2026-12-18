@@ -4,6 +4,8 @@
 
 - [README](README.md) — local build and visualization controls
 - [Agent workflow](AGENTS.md) — contribution rules and test commands
+- [Setup](docs/setup.md) — local build and RadiaCode import
+- [Device registry](knowledge/devices.json) — unique public device names and flight assignments
 - [Flight catalog](knowledge/flights.json) — UTC flight ranges, routes, model names, filenames
 - [Field reference](docs/data.md) — formats, units, gap rules and uncertainty
 - [Privacy checks](validate.py) — public data allowlist

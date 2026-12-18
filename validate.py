@@ -1,10 +1,12 @@
 """Strict allowlist for the shared catalog. Never upload private inputs to validate them."""
-import csv, datetime, json, math, re
+import argparse, secrets, sys, csv, datetime, json, math, re
 from pathlib import Path
 
 BASE=Path(__file__).resolve().parent/'knowledge'
 ID=r'\d{2}\.\d{2}\.\d{2}-[A-Z0-9]{2}\d{1,4}'
-MODEL=r'(?:RadiaCode-(?:10[1-9]G?|ZERO)|Tufty)'
+sys.path.insert(0,str(BASE.parent/'Flight Rad Logs/Scripts'))
+from devices import MODEL_CODE, catalog_devices
+MODEL=rf'(?:RadiaCode-{MODEL_CODE}|Tufty)'
 KEYS=set('flight_id flight_number route telemetry recording device readings start_utc end_utc'.split())
 
 def require(ok,reason):
@@ -15,7 +17,7 @@ def number(v):
 
 def validate(base=BASE):
     index=json.loads((base/'flights.json').read_text())
-    allowed={'flights.json'}
+    allowed={'flights.json','devices.json'}
     ids=set()
     for item in index:
         require(set(item)==KEYS,'Unexpected manifest fields')
@@ -53,7 +55,17 @@ def validate(base=BASE):
             require(set(m)=={'date','countRate','doseRate'},'Unexpected marker metadata')
             require(all(number(v) and v>=0 for v in m.values()),'Invalid reading')
             require(times[0]<=m['date']<=times[-1],'Out-of-window point')
+    catalog_devices(base,index)
     actual={p.relative_to(base).as_posix() for p in base.rglob('*') if p.is_file() and p.name!='.DS_Store'}
     require(actual==allowed,'Unlisted shared files')
     return len(ids)
-if __name__=='__main__':print(validate(),'flights passed catalog checks')
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--new-device-name',action='store_true',help='Print a random public name without changing files')
+    if parser.parse_args().new_device_name:
+        existing={entry['device_name'] for entry in json.loads((BASE/'devices.json').read_text())}
+        name='unit-'+secrets.token_hex(6)
+        while name in existing:name='unit-'+secrets.token_hex(6)
+        print(name)
+    else:
+        print(validate(),'flights passed catalog checks')

@@ -9,7 +9,7 @@ sys.path.insert(0,str(UI))
 sys.path.insert(0,str(ROOT/'Scripts'))
 import layout
 from layout import render
-from devices import device_name, tufty, covered, median_text, height_bands
+from devices import catalog_devices, device_name, tufty, covered, median_text, height_bands
 KNOWLEDGE=ROOT.parent/'knowledge'
 
 from reports import generate
@@ -139,6 +139,7 @@ def correlate(fid,track,events,c):
 def run():
     c=json.loads((ROOT/'Scripts/config.yaml').read_text())
     manifest=json.loads((KNOWLEDGE/'flights.json').read_text())
+    catalog=catalog_devices(KNOWLEDGE,manifest)
     for entry in manifest:c['routes'].setdefault(entry['flight_id'],entry['route'])
     local=ROOT/'Raw/settings.json'
     if local.is_file():
@@ -169,6 +170,10 @@ def run():
         alias=c.get('device_labels',{}).get(n)
         j={} if badge else json.loads(f.read_text(encoding='utf-8-sig'))
         device=device_name(j,alias) if alias or not badge else 'Tufty'
+        if KNOWLEDGE in f.parents:
+            device=catalog[f.stem]
+        elif device in catalog.values():
+            raise ValueError('Choose a private device label distinct from the shared catalog')
         markers=tufty(f,journal_rows,issues,device) if badge else j['markers']
         if not markers:continue
         if not badge:
@@ -346,7 +351,7 @@ if __name__=='__main__':
     args=parser.parse_args()
     previous=None
     while True:
-        files=[*inputs('Flight Telemetry','csv'),*inputs('RadiaCode','rctrk'),*inputs('Tufty','csv'),*(ROOT/'Raw').glob('settings.json'),ROOT/'Scripts/config.yaml',ROOT/'Scripts/home.html',ROOT/'Scripts/view.html',ROOT/'Scripts/route-map.js',ROOT/'Scripts/us-states.json',ROOT/'Scripts/Map-License.txt',UI/'styles.css',UI/'theme.js']
+        files=[*inputs('Flight Telemetry','csv'),*inputs('RadiaCode','rctrk'),*inputs('Tufty','csv'),*(ROOT/'Raw').glob('settings.json'),KNOWLEDGE/'devices.json',KNOWLEDGE/'flights.json',ROOT/'Scripts/config.yaml',ROOT/'Scripts/home.html',ROOT/'Scripts/view.html',ROOT/'Scripts/route-map.js',ROOT/'Scripts/us-states.json',ROOT/'Scripts/Map-License.txt',UI/'styles.css',UI/'theme.js']
         state=[(f,f.stat().st_mtime_ns,f.stat().st_size) for f in files]
         if state!=previous:
             try:

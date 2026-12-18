@@ -28,7 +28,7 @@ def publish(out,summary,rows):
 <article class="panel"><h2>Where we have readings</h2><p>Each row starts at the lower altitude and stops just below the upper one. Marker counts reflect sampling frequency as well as time spent at altitude. Gaps without an aircraft height are excluded.</p>
 <div class="scroll"><table><thead><tr><th>Aircraft altitude</th><th>Flights</th><th>Devices</th><th>Readings</th></tr></thead><tbody>{table}</tbody></table></div></article>
 <article class="panel"><h2>Flight catalog</h2><div class="scroll"><table><thead><tr><th>Flight</th><th>Route</th><th>Devices</th><th>Peak altitude</th><th>Located</th></tr></thead><tbody>{''.join(catalog)}</tbody></table></div></article>
-<article class="panel"><h2>Contribute a flight</h2><p>Match altitude and detector readings by UTC. Keep aircraft altitude separate from GPS altitude, label the device model and leave unknown conversions blank. Read the repository’s AGENTS.md for the input format and privacy checks.</p>
+<article class="panel"><h2>Contribute a flight</h2><p>Match altitude and detector readings by UTC. Keep aircraft altitude separate from GPS altitude, label the model and register a unique random name for each contributed device dataset. Leave unknown conversions blank. Read the repository’s AGENTS.md for the input format and privacy checks.</p>
 <p>Raw detector scales can differ. Use only verified units to compare rates. The detector cannot measure total cosmic radiation exposure.</p></article>
 </main><script>/* THEME */</script></html>"""
     page=out/'Reports/Common Knowledge.html'

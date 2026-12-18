@@ -1,9 +1,36 @@
 """Device adapters and interval arithmetic. Device names never derive from serials."""
-import math, re, statistics, zlib
+import json, math, re, statistics, zlib
 from collections import defaultdict
 
 HEADER='session,sequence,kind,elapsed_ms,source_ms,detector_tick_10ms,gps_utc,values,crc32'
-MODEL=re.compile(r'radiacode[ -]?(10[1-9](?:g)?|zero)\b',re.I)
+MODEL_CODE=r'(?:10[1-9]G?|110|ZERO)'
+MODEL=re.compile(r'^\s*(?:radiacode|rc)[\s_-]*('+MODEL_CODE+r')(?![A-Za-z0-9])',re.I)
+
+def catalog_devices(base, manifest):
+    # Each registry entry represents one contributed source across one or more flights.
+    registry=json.loads((base/'devices.json').read_text())
+    expected={x['flight_id']:x['device'] for x in manifest}
+    names=set()
+    labels={}
+    if not isinstance(registry,list):
+        raise ValueError('Expected a device registry list')
+    for entry in registry:
+        if not isinstance(entry,dict) or set(entry)!={'device_name','model','flights'}:
+            raise ValueError('Unexpected device registry fields')
+        name,model,flights=entry['device_name'],entry['model'],entry['flights']
+        if not isinstance(name,str) or not re.fullmatch(r'unit-[0-9a-f]{12}',name) or name in names:
+            raise ValueError('Invalid or duplicate device name. Generate one with python3 validate.py --new-device-name')
+        names.add(name)
+        if not isinstance(flights,list) or not flights:
+            raise ValueError('Each device must have at least one flight')
+        for fid in flights:
+            if not isinstance(fid,str) or fid not in expected or fid in labels or expected[fid]!=model:
+                raise ValueError('Unknown, repeated or model-mismatched device assignment')
+            labels[fid]=f'{model} {name}'
+    if labels.keys()!=expected.keys():
+        raise ValueError('Register every contributed flight in knowledge/devices.json')
+    return labels
+
 
 def device_name(track,override=None):
     if override:
@@ -11,10 +38,13 @@ def device_name(track,override=None):
             raise ValueError('Use a short device alias without identifiers')
         return override
     names=track.get('devices') or []
+    if isinstance(names,(str,dict)):names=[names]
     if len(names)>1:
         raise ValueError('Ambiguous recording. Split the detector streams or configure a device alias.')
     if names==['Tufty']:return 'Tufty'
-    m=MODEL.match(str(names[0])) if names else None
+    value=names[0] if names else track.get('device','')
+    if isinstance(value,dict):value=value.get('model') or value.get('name','')
+    m=MODEL.match(str(value))
     return 'RadiaCode-'+m[1].upper() if m else 'RadiaCode'
 
 def number(value):

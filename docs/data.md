@@ -4,6 +4,8 @@
 
 Each entry in `knowledge/flights.json` refers to a CSV under `knowledge/telemetry/` and a JSON track under `knowledge/tracks/`. Use `YY.MM.DD-FLIGHT` for the local departure date and airline flight number. UTC dates can differ. For unambiguous route labels use three-letter IATA codes separated by “ → ”.
 
+The [device registry](../knowledge/devices.json) assigns every catalog flight to exactly one public source. Each entry has only `device_name` (unique `unit-` plus 12 lowercase hexadecimal digits), `model` (equal to the manifest's `device`) and `flights` (a nonempty list of flight IDs). The combined CSV and device filters use `<model> <device_name>`. The model alone cannot distinguish independent contributors. The public name links observations across flights, so treat it as a pseudonym. See [registration](../CONTRIBUTING.md#register-a-device).
+
 The CSV header is `Timestamp,UTC,Position,Altitude,Speed,Direction`. Timestamp is Unix seconds, UTC is ISO 8601 with Z, Position is a quoted latitude,longitude pair in decimal degrees, Altitude is reported feet, Speed is knots and Direction is degrees. Keep fixes strictly ordered. The public CSV omits the source callsign. Local FR24 exports can include other columns.
 
 Public JSON is a minimal research subset of the .rctrk export. It is not a lossless device backup. Title equals the filename stem, devices contains one model name, and markers contain numeric date (Unix seconds), doseRate and countRate. Keep only markers inside the aircraft window. The catalog stores no phone coordinates. The viewer uses aircraft coordinates joined by time. The source export flag alone does not establish the dose scale.
