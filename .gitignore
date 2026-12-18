@@ -1,0 +1,23 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+*.zip
+*.command
+.venv/
+.env*
+*.log
+**/Raw/
+**/Devices/
+**/Processed/
+**/Reports/
+**/Visualizations/
+Flight Rad Logs/main.html
+Recording Viewer/Recording Viewer.html
+*.rctrk
+*.csv
+!knowledge/tracks/*.rctrk
+!knowledge/telemetry/*.csv
+*.sqlite*
+*.db
+*.pem
+*.key
