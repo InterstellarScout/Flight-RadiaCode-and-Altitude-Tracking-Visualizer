@@ -1,0 +1,10 @@
+# Lazy Man's Altitude Tracker
+
+> Offline flight altitude and radiation correlation for researchers and AI agents. Fork the repository to contribute flight heights, telemetry and detector measurements.
+
+- [README](README.md) — local build and visualization controls
+- [Agent workflow](AGENTS.md) — contribution rules and test commands
+- [Flight catalog](knowledge/flights.json) — UTC flight ranges, routes, model names, filenames
+- [Field reference](docs/data.md) — formats, units, gap rules and uncertainty
+- [Privacy checks](validate.py) — public data allowlist
+- [Contribution guide](CONTRIBUTING.md) — review process

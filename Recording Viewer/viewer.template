@@ -1,0 +1,135 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>RadiaCode • Recording viewer</title>
+<style>
+:root{color-scheme:dark;--panel:#112130;--border:#293f50;--muted:#a5bbce;--mint:#64e3c5}
+*{box-sizing:border-box}body{margin:0;background:#09131e;color:#e8f2f8;font:14px/1.5 system-ui;font-variant-numeric:tabular-nums}
+header,.row,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}
+header{padding:15px 3vw;border-bottom:1px solid var(--border);background:#102030}header strong{font-size:20px;letter-spacing:-.5px}small,p,footer{color:var(--muted)}small{display:block;font-size:12px}
+em{font-style:normal;color:var(--mint);font-weight:650}main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:22px;max-width:1660px;margin:auto;padding:24px 3vw}
+aside,article,.stat{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;min-width:0}
+aside{align-self:start;position:sticky;top:12px}button,select,input{background:#192f41;border:1px solid #365066;border-radius:8px;color:inherit;font:inherit;padding:8px 11px;max-width:100%}
+button,select{cursor:pointer}button:hover{background:#254358}button:focus-visible,select:focus-visible{outline:2px solid var(--mint)}
+#add{background:var(--mint);color:#0b2931;font-weight:650}#search{width:100%;margin:12px 0}
+#library{overflow:auto;max-height:calc(100vh - 244px)}#library button{width:100%;text-align:left;display:block;background:none;border:1px solid transparent;padding:11px;overflow-wrap:anywhere}
+#library button:hover{background:#1b3345}#library button[aria-pressed=true]{border-color:#35796f;background:#143a3c;color:#91f8d9}
+h1,h2,p{margin:0}h1{font-size:clamp(21px,2vw,30px);letter-spacing:-.65px;overflow-wrap:anywhere}h2{font-size:15px}
+section{min-width:0}.tools{justify-content:start;margin:16px 0}.grid,.plots{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}
+.plots{grid-template-columns:1fr 1.25fr}.stat strong{display:block;font-size:23px}
+canvas{display:block;width:100%;height:clamp(260px,36vh,480px);cursor:crosshair;touch-action:manipulation}
+#scrub{width:100%;accent-color:var(--mint);padding:0}#detail{margin:10px 0;color:#bae1ff}footer{margin-top:14px;overflow-wrap:anywhere}#notice{color:#ffcf87}
+@media(max-width:1000px){.plots{grid-template-columns:1fr}main{grid-template-columns:240px minmax(0,1fr)}.grid{grid-template-columns:1fr 1fr}}
+@media(max-width:720px){main{display:block}aside{position:static;margin-bottom:18px}#library{max-height:180px}article,.stat{padding:11px}}
+</style>
+<!-- SUITE --><div class="pagehead"><h1>Recording viewer</h1><div class="row"><small>Offline · Drop .rctrk files here</small><button id="add">Open files</button><input hidden multiple type="file" id="files" accept=".rctrk,.json"></div></div>
+<main><aside><div class="row"><h2>Library</h2><em id="total"></em></div><input id="search" type="search" placeholder="Search name, date or device" aria-label="Search recordings"><div id="library"></div></aside>
+<section><p id="notice" role="status"></p><h2 id="title"></h2><p id="when"></p>
+<div class="tools"><select id="period" aria-label="Session"></select><select id="rate" aria-label="Metric"><option value="doseRate">Dose rate · raw</option><option value="countRate">Count rate · raw</option></select><select id="zone" aria-label="Time zone"><option value="utc">UTC</option><option value="local">Local time</option></select><button id="export">Export CSV</button></div>
+<div id="stats" class="grid"></div>
+<div class="plots"><article><div class="row"><h2>GPS track</h2><small>North ↑</small></div><canvas id="map"></canvas><small id="scale"></small></article>
+<article><div class="row"><h2 id="series"></h2><small>Elapsed time</small></div><canvas id="timeline"></canvas><small>Select a point to locate it on both charts.</small></article></div>
+<article><div class="row"><h2>Measurement inspector</h2><em id="index"></em></div><p id="detail"></p><input id="scrub" type="range" aria-label="Measurement" min="0" value="0" step="1"></article>
+<footer><p id="source"></p>Raw values retain the original export scale. Gaps over 60 seconds break the trace. Files added here stay in this tab until closed.</footer></section></main>
+<script>
+/* THEME */
+const $=id=>document.getElementById(id),lib=[],keys=new Map(),fmt=n=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:3});
+let current,rows=[],points={},key='doseRate';
+const scope=$('deviceScope');
+function devices(){
+ const labels=[...new Set(lib.map(r=>r.devices))].sort();
+ scope.replaceChildren();scope.add(new Option('All devices data',''));
+ for(const name of labels)scope.add(new Option(name,name));
+ scope.disabled=labels.length<2;scope.value='';
+ if(scope.parentElement)scope.parentElement.title=scope.disabled?'Add another device to enable filtering.':'Filter the recording library by device.'
+}
+scope.onchange=()=>{const r=lib.find(r=>!scope.value||r.devices===scope.value);$('search').value='';if(r)choose(r)};
+
+function ingest(name,j){
+ if(!Array.isArray(j?.markers)||!j.markers.length||!j.markers.every(m=>Number.isFinite(m.date)&&(Number.isFinite(m.doseRate)||Number.isFinite(m.countRate))&&Math.abs(m.date)<8640000000000))throw Error('Unsupported JSON track');
+ const device=(j.devices||[]).join(', ')||'RadiaCode';
+ const fingerprint=device+'|'+j.markers.map(m=>JSON.stringify(Object.entries(m).sort(([a],[b])=>a.localeCompare(b)))).sort().join('\n');
+ if(keys.has(fingerprint)){const old=keys.get(fingerprint);if(!old.names.includes(name))old.names.push(name);return old}
+ const data=j.markers.slice().sort((a,b)=>a.date-b.date),periods=j.periods||[];
+ for(const r of data)r.session=periods.findIndex(p=>r.date>=p.start&&r.date<=p.end);
+ const rec={names:[name],title:j.title||name,devices:device,data,start:data[0].date,periods};
+ keys.set(fingerprint,rec);lib.push(rec);return rec
+}
+function stamp(t){const d=new Date(t*1000);return $('zone').value==='utc'?d.toISOString().slice(0,19).replace('T',' ')+' UTC':d.toLocaleString('en-US',{hour12:false,timeZoneName:'short'})}
+function browse(){
+ const q=$('search').value.toLowerCase(),box=$('library');box.replaceChildren();
+ let shown=0;
+ for(const r of lib.sort((a,b)=>b.start-a.start)){
+ if(scope.value&&scope.value!==r.devices)continue;
+ const date=new Date(r.start*1000).toISOString().slice(0,10);
+ if(![r.title,...r.names,r.devices,date,stamp(r.start)].join(' ').toLowerCase().includes(q))continue;
+ const b=document.createElement('button'),sub=document.createElement('small');sub.textContent=date+' · '+fmt(r.data.length)+' readings';
+ b.append(r.title,sub);b.setAttribute('aria-pressed',r===current);b.onclick=()=>choose(r);box.append(b);shown++}
+ $('total').textContent=shown+' / '+lib.length;if(!shown)box.append('No matches')
+}
+function choose(r){
+ current=r;browse();$('title').textContent=r.title;$('source').textContent='Source · '+r.names.join('  /  ');
+ const p=$('period');p.replaceChildren();p.add(new Option('All sessions','all'));
+ for(const i of new Set(r.data.map(m=>m.session)))p.add(new Option(i<0?'Outside sessions':'Session '+(i+1),i));
+ p.value='all';refresh()
+}
+function refresh(){
+ const p=$('period').value;rows=current.data.filter(m=>p==='all'||m.session===+p);key=$('rate').value;
+ const available=rows.filter(m=>Number.isFinite(m[key]));
+ if(!available.length){key=key==='doseRate'?'countRate':'doseRate';$('rate').value=key}
+ rows=rows.filter(m=>Number.isFinite(m[key]));
+ $('when').textContent=stamp(rows[0].date)+'  –  '+stamp(rows.at(-1).date)+'  ·  '+current.devices;
+ $('series').textContent=key==='doseRate'?'Dose rate · raw':'Count rate · raw';
+ const sorted=rows.map(r=>r[key]).sort((a,b)=>a-b),n=sorted.length;
+ $('stats').replaceChildren();
+ for(const [label,value] of [['Readings',n],['Minimum',sorted[0]],['Median',(sorted[(n-1)>>1]+sorted[n>>1])/2],['Maximum',sorted.at(-1)]]){
+ const el=document.createElement('div'),v=document.createElement('strong'),t=document.createElement('small');el.className='stat';v.textContent=fmt(value);t.textContent=label;el.append(t,v);$('stats').append(el)}
+ $('scrub').max=n-1;$('scrub').value=0;draw()
+}
+function draw(){
+ if(!rows.length)return;
+ const i=+$('scrub').value,r=rows[i],n=rows.length;
+ $('index').textContent=fmt(i+1)+' / '+fmt(n);
+ $('detail').textContent=[stamp(r.date),r.lat==null||r.lon==null?'Position unavailable':r.lat.toFixed(5)+'°, '+r.lon.toFixed(5)+'°',r.altitude_ft==null?'':'Aircraft '+fmt(r.altitude_ft)+' ft',r.device_altitude_m==null?'':'GPS '+fmt(r.device_altitude_m)+' m','Dose '+fmt(r.doseRate),'Count '+fmt(r.countRate)].join('   ·   ');
+ const extent=values=>values.reduce(([a,b],v)=>[Math.min(a,v),Math.max(b,v)],[Infinity,-Infinity]);
+ const located=m=>Number.isFinite(m.lon)&&Number.isFinite(m.lat);
+ const geo=rows.filter(located);
+ const [low,high]=extent(rows.map(r=>r[key])),[west,east]=extent(geo.map(r=>r.lon)),[south,north]=extent(geo.map(r=>r.lat));
+ const duration=rows.at(-1).date-rows[0].date,cos=Math.cos((north+south)*Math.PI/360);
+ $('scale').textContent=!geo.length?'No locations available':'Blue '+fmt(low)+'  →  amber '+fmt(high)+'  ·  '+fmt(111.2*(east-west)*cos)+' km east–west';
+ for(const id of ['map','timeline']){
+ const map=id==='map',c=$(id),g=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,dpr=window.devicePixelRatio||1;
+ c.width=w*dpr;c.height=h*dpr;g.scale(dpr,dpr);g.fillStyle=(light?'#ffffff':'#112130');g.fillRect(0,0,w,h);g.font='11px system-ui';
+ const L=map?14:48,W=w-L-14,H=h-51,S=Math.min(W/((east-west)*cos||1e-9),H/(north-south||1e-9));
+ function line(x,y,u,v,color){g.strokeStyle=color;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()}
+ for(let a=0;a<=4;a++){
+ const y=20+H*(1-a/4),x=L+W*a/4;line(L,y,L+W,y,(light?'#d4e2ed':'#243b4e'));line(x,20,x,H+20,(light?'#d4e2ed':'#243b4e'));
+ if(!map){g.fillStyle=(light?'#405d70':'#a5bbce');g.textAlign='right';g.fillText(fmt(+(high*a/4).toFixed(2)),L-6,y+4);g.textAlign=a===4?'right':'center';g.fillText(duration>10800?fmt(+(duration*a/14400).toFixed(1))+'h':duration<240?fmt(Math.round(duration*a/4))+'s':fmt(Math.round(duration*a/240))+'m',x,H+40)}}
+ const xy=points[id]=rows.map(m=>map&&!located(m)?[NaN,NaN]:map?[w/2+(m.lon-(east+west)/2)*cos*S,20+H/2-(m.lat-(north+south)/2)*S]:[L+(m.date-rows[0].date)/(duration||1)*W,20+H*(1-m[key]/(high||1))]);
+ g.globalAlpha=.76;
+ xy.forEach(([x,y],j)=>{if(!Number.isFinite(x))return;const m=rows[j],last=rows[j-1],color='hsl('+(200-165*(m[key]-low)/(high-low||1))+',90%,65%)';
+ if(last&&(!map||located(last))&&m.date-last.date<=60&&m.session===last.session)line(...xy[j-1],x,y,map?'#526c7d':'#478b99');
+ g.fillStyle=color;g.fillRect(x-1.3,y-1.3,2.6,2.6)});
+ g.globalAlpha=1;const [x,y]=xy[i];if(!Number.isFinite(x))continue;if(!map)line(x,20,x,H+20,(light?'#28465a99':'#ffffff88'));
+ g.beginPath();g.arc(x,y,6,0,Math.PI*2);g.strokeStyle=(light?'#183148':'#fff');g.lineWidth=2;g.stroke();
+ }
+}
+for(const id of ['map','timeline'])$(id).onclick=e=>{
+ let idx=0,min=Infinity;points[id].forEach(([x,y],i)=>{let d=(x-e.offsetX)**2+(y-e.offsetY)**2;if(d<min){min=d;idx=i}});if(min<Infinity){$('scrub').value=idx;draw()}
+};
+$('export').onclick=()=>{
+ const fields=['date','lat','lon','doseRate','countRate','session','altitude_ft','device_altitude_m'];
+ const csv=['timestamp_utc,unix_seconds,latitude,longitude,dose_rate_raw,count_rate_raw,session,altitude_ft,device_altitude_m',...rows.map(m=>[new Date(m.date*1000).toISOString(),...fields.map(k=>k==='session'?m.session+1:m[k])].join(','))].join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=current.names[0].split('/').pop().replace(/\.rctrk$/i,'')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};
+async function loadFiles(files){
+ let selected,errors=[];for(const f of files){try{if(!/\.(rctrk|json)$/i.test(f.name))throw Error('Unsupported file');selected=ingest(f.name,JSON.parse(await f.text()))}catch{errors.push(f.name)}}
+ $('notice').textContent=errors.length?'Could not read as JSON tracks · '+errors.join(', '):'';
+ if(selected){devices();$('search').value='';choose(selected)}
+}
+$('add').onclick=()=>$('files').click();$('files').onchange=e=>{loadFiles(Array.from(e.target.files));e.target.value=''};
+window.ondragover=e=>e.preventDefault();window.ondrop=e=>{e.preventDefault();loadFiles(e.dataTransfer.files)};
+$('search').oninput=browse;$('scrub').oninput=draw;$('period').onchange=$('rate').onchange=refresh;
+$('zone').onchange=()=>{browse();refresh()};window.onresize=()=>{if(rows.length)draw()};
+for(const [name,j] of LIBRARY_DATA){try{ingest(name,j)}catch{$('notice').textContent+='Skipped '+name+' '}}
+devices();browse();if(lib.length)choose(lib[0]);
+</script></html>

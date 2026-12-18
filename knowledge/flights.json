@@ -1,0 +1,68 @@
+[
+  {
+    "flight_id": "26.05.13-UA283",
+    "flight_number": "UA283",
+    "route": "BOS → ORD",
+    "telemetry": "26.05.13-UA283.csv",
+    "recording": "26.05.13-UA283.rctrk",
+    "device": "RadiaCode-103",
+    "readings": 1917,
+    "start_utc": "2026-05-13T11:24:09Z",
+    "end_utc": "2026-05-13T14:29:30Z"
+  },
+  {
+    "flight_id": "26.05.14-UA442",
+    "flight_number": "UA442",
+    "route": "ORD → BOS",
+    "telemetry": "26.05.14-UA442.csv",
+    "recording": "26.05.14-UA442.rctrk",
+    "device": "RadiaCode-103",
+    "readings": 2717,
+    "start_utc": "2026-05-14T14:14:27Z",
+    "end_utc": "2026-05-14T16:38:38Z"
+  },
+  {
+    "flight_id": "26.12.06-DL497",
+    "flight_number": "DL497",
+    "route": "BOS → LAS",
+    "telemetry": "26.12.06-DL497.csv",
+    "recording": "26.12.06-DL497.rctrk",
+    "device": "RadiaCode-103",
+    "readings": 486,
+    "start_utc": "2026-12-06T12:48:29Z",
+    "end_utc": "2026-12-06T18:39:09Z"
+  },
+  {
+    "flight_id": "26.12.09-DL2029",
+    "flight_number": "DL2029",
+    "route": "LAS → BOS",
+    "telemetry": "26.12.09-DL2029.csv",
+    "recording": "26.12.09-DL2029.rctrk",
+    "device": "RadiaCode-103",
+    "readings": 1935,
+    "start_utc": "2026-12-09T19:05:47Z",
+    "end_utc": "2026-12-10T00:17:29Z"
+  },
+  {
+    "flight_id": "26.12.14-WN819",
+    "flight_number": "WN819",
+    "route": "BOS → STL",
+    "telemetry": "26.12.14-WN819.csv",
+    "recording": "26.12.14-WN819.rctrk",
+    "device": "RadiaCode-103",
+    "readings": 4882,
+    "start_utc": "2026-12-14T09:54:07Z",
+    "end_utc": "2026-12-14T13:24:45Z"
+  },
+  {
+    "flight_id": "26.12.16-WN4431",
+    "flight_number": "WN4431",
+    "route": "STL → BOS",
+    "telemetry": "26.12.16-WN4431.csv",
+    "recording": "26.12.16-WN4431.rctrk",
+    "device": "RadiaCode-103",
+    "readings": 4251,
+    "start_utc": "2026-12-17T01:06:28Z",
+    "end_utc": "2026-12-17T04:19:31Z"
+  }
+]

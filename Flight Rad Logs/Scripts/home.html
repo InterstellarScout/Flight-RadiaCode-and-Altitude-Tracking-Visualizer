@@ -1,0 +1,158 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flight home · FRCE</title>
+<style>
+:root{color-scheme:dark;--bg:#09121c;--panel:#10202f;--line:#263b4c;--muted:#a7bece;--mint:#64e2c3;--gold:#ffbd72}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf6fc;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,nav{width:min(1200px,93%);margin:auto}header{background:#0e1b29;border-bottom:1px solid var(--line)}
+nav,.row,.links{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:14px}
+nav{padding:16px 0}nav strong{letter-spacing:.5px}a{color:var(--mint);text-decoration:none}a:hover{text-decoration:underline}
+.links{justify-content:flex-start;font-size:14px;gap:20px}nav a{color:#d3e2ee}
+small,.sub,footer{color:var(--muted)}small{font-size:13px}.eyebrow{color:var(--mint);font-weight:700;font-size:12px;letter-spacing:2px}
+h1,h2,p{margin:0}h1{font-size:clamp(36px,5vw,60px);letter-spacing:-2px;line-height:1.25;margin:4px 0}h2{font-size:18px}
+.hero,.stats{display:grid;gap:14px}.hero{grid-template-columns:2fr 3fr;align-items:center;padding:26px 0}.stats{grid-template-columns:repeat(4,1fr);margin-bottom:16px}
+article,.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}
+.stat b{display:block;font-size:clamp(22px,3vw,32px);letter-spacing:-.6px;margin:3px 0}.stat:last-child b{color:var(--mint)}
+canvas{display:block;width:100%}#route{height:215px}#plot{height:310px;cursor:crosshair}
+select{color:inherit;background:#192e40;padding:8px 12px;border:1px solid #35516a;border-radius:7px;font:inherit}
+#detail{background:#182e40;border-radius:8px;color:#d6e8f5;padding:10px 14px;font-size:14px}input{width:100%;accent-color:var(--mint);margin:12px 0}
+footer{margin:18px 0 30px;font-size:13px}.sub{margin-bottom:12px}.gold{color:var(--gold)}
+@media(max-width:740px){.stats{grid-template-columns:repeat(2,1fr);gap:8px}.hero{grid-template-columns:1fr;padding:18px 0}article,.stat{padding:12px}.links{gap:12px}#route{height:190px}}
+body.light{color-scheme:light;--bg:#edf3f6;--panel:#fff;--line:#cedde6;--muted:#496475;--mint:#006c60;--gold:#a04d00;color:#163549}
+.light header{background:#fff}.light nav a{color:#24546b}.light #detail,.light select{background:#e5f1f6;color:#163549;border-color:#a5bfce}
+#bottomTheme{display:block;margin:18px auto 0;padding:9px 18px;border:1px solid var(--mint);border-radius:9px;background:var(--panel);color:var(--mint);font:600 14px system-ui;cursor:pointer}
+#bottomTheme:hover{background:var(--mint);color:var(--bg)}#bottomTheme:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+#mapTools:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:10px 0;font-size:12px}
+#mapTools button{border:1px solid #57778b;border-radius:7px;background:#1a3447;color:white;padding:5px 11px;font:600 14px system-ui;cursor:pointer}
+#mapTools button:hover{background:#30556d}#mapTools a{color:inherit;text-decoration:underline;margin-left:auto}
+
+.flight-nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:16px 0}
+.flight-nav label{font-weight:650;color:inherit;font-size:14px}
+.flight-nav select{min-width:0;max-width:100%;flex:1 1 300px;font-size:15px}
+.flight-nav button{color:var(--mint);background:var(--panel);font:600 14px system-ui;border:1px solid var(--line);padding:10px 14px;border-radius:8px;cursor:pointer}
+.flight-nav button:disabled{opacity:.45;cursor:default}
+.flight-nav button:enabled:hover{border-color:var(--mint)}
+.flight-nav small{font-size:13px;margin:0 6px}
+@media(max-width:650px){.flight-nav{padding:12px;gap:8px}.flight-nav select{order:3;flex-basis:100%}.flight-nav small{margin-left:auto}.flight-nav button{padding:8px}}
+</style>
+<!-- SUITE -->
+<main><div class="flight-nav" role="group" aria-label="Browse flights">
+<label for="flightPicker">Flight</label><select id="flightPicker"></select><small id="order"></small>
+<button id="older" type="button">‹ Older</button><button id="newer" type="button">Newer ›</button></div>
+<div class="hero"><div aria-live="polite"><div class="eyebrow" id="flight"></div><h1 id="name"></h1><p class="sub" id="timing"></p><div class="links"><a id="explore">Explore flight ↗</a><a href="Visualizations/Interactive-Radiation-Map.html#map/all">All routes</a><a id="report">Flight report</a><a href="Visualizations/Altitude-vs-Radiation.html">Compare altitude</a><a id="csv" download>Download CSV</a></div></div>
+<article><div class="row"><h2>Flight path</h2><small id="position"></small></div><canvas id="route" aria-label="Aircraft track with selected position"></canvas><div id="mapTools" hidden><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="fitRoute">Fit route</button><span>Pinch or scroll to zoom · Drag to pan</span><a href="Scripts/Map-License.txt">Map data · Folium</a></div></article></div>
+<div class="stats" id="stats"></div>
+<article><div class="row"><h2>Altitude and radiation</h2><select id="metric" aria-label="Radiation measurement"><option value="4">Dose rate · raw</option><option value="5">Count rate · raw</option></select></div>
+<canvas id="plot" aria-label="Altitude and measured radiation over time"></canvas>
+<div id="detail"></div><input type="range" id="scrub" min="0" step="1" aria-label="Inspect sample">
+<div class="row"><small>Move across the chart or use the slider to inspect a reading. Breaks indicate missing data.</small><a id="scatter">Altitude vs. radiation ↗</a></div></article>
+<footer><p id="note"></p><button id="bottomTheme" type="button">Switch theme</button></footer></main>
+<script>
+/* ROUTE_MAP */
+const trips=HOME_FLIGHTS;
+trips.sort((a,b)=>b.s.start_utc.localeCompare(a.s.start_utc));
+let s,path,data,fid,id,elapsed,date,samples,current=-1;
+const $=id=>document.getElementById(id),fmt=n=>n==null?"—":n.toLocaleString('en-US',{maximumFractionDigits:2});
+const picker=$('flightPicker'),range=$('scrub'),metric=$('metric');
+for(const [i,trip] of trips.entries()){
+ const option=document.createElement('option');
+ const name=trip.s.flight_id,match=name.match(/^(\d{2})\.(\d{2})\.(\d{2})-(.+)$/);
+ const label=match?match[4]+' · '+trip.s.route+' · 20'+match[1]+'-'+match[2]+'-'+match[3]:name+' · '+trip.s.route;
+ option.value=String(i);option.textContent=label+(i===0?' · Latest':'');picker.append(option)
+}
+const clock=t=>new Date(+date+t*1000).toISOString().slice(11,19);
+const link=mode=>'Visualizations/Dashboard.html#'+mode+'/'+id;
+function showFlight(i){
+ if(!Number.isInteger(i)||!trips[i])i=0;
+ current=i;picker.value=String(i);
+ ({s,path,data}=trips[i]);fid=s.flight_id;id=encodeURIComponent(fid);
+ elapsed=path.at(-1)[3];date=new Date(s.start_utc);
+ $('older').disabled=i===trips.length-1;$('newer').disabled=i===0;
+ $('order').textContent=(trips.length-i)+' of '+trips.length;
+ document.title=fid+' · '+s.route+' · Flight home';
+ $('flight').textContent=(i===0?'LATEST FLIGHT':'FLIGHT')+'   /   '+fid;
+$('name').textContent=s.route||fid;
+$('timing').textContent=s.start_utc.slice(0,10)+'  ·  '+clock(0)+' – '+(s.end_utc.slice(0,10)!==s.start_utc.slice(0,10)?s.end_utc.slice(0,10)+' ':'')+clock(elapsed)+' UTC';
+$('explore').href=link('map');$('scatter').href=link('alt');
+$('report').href='Reports/Individual%20Flight%20Reports/'+id+'.html';$('csv').href='Processed/Individual%20Flights/'+id+'.csv';
+$('position').textContent=fmt(s.telemetry_rows)+' aircraft fixes';
+$('note').textContent='The flight ID uses the departure date. Times are UTC and include taxi. Sampling coverage counts detector intervals up to MAX_RAD seconds. Raw rates have unverified units and cannot establish total radiation exposure.';
+samples=data.length?data:path;
+range.max=samples.length-1;
+let chosen=0;
+samples.forEach((r,i)=>{if(Math.abs(r[3]-elapsed/2)<Math.abs(samples[chosen][3]-elapsed/2))chosen=i});
+range.value=chosen;metric.disabled=!data.length;$('scatter').hidden=!data.length;
+ if(typeof setColors==='function')setColors();
+ refresh()
+}
+function fromAddress(){
+ const token=(window.location?.hash||'').slice(1);
+ const i=trips.findIndex(t=>encodeURIComponent(t.s.flight_id)===token);
+ if(i!==current||current<0)showFlight(i)
+}
+function chooseFlight(i){
+ if(!trips[i])return;
+ showFlight(i);
+ if(window.location)window.location.hash=encodeURIComponent(fid)
+}
+picker.onchange=()=>chooseFlight(Number(picker.value));
+$('older').onclick=()=>chooseFlight(current+1);
+$('newer').onclick=()=>chooseFlight(current-1);
+window.onhashchange=fromAddress;
+/* THEME */
+let mint,gold,muted,ink;
+function applyTheme(){
+ document.body.classList.toggle('light',light);
+ $('bottomTheme').textContent=light?'☾  Switch to dark mode':'☀  Switch to light mode';
+ mint=light?'#00786c':'#64e2c3';gold=light?'#a44d00':'#ffbd72';
+ muted=light?'#405d70':'#abc3d4';ink=light?'#102d40':'#ecf6ff';
+}
+$('bottomTheme').onclick=()=>$('theme').onclick();
+applyTheme();
+function refresh(){
+ const k=+metric.value;
+ $('stats').replaceChildren();
+ const sorted=data.map(r=>r[k]).filter(Number.isFinite).sort((a,b)=>a-b),n=data.length,size=sorted.length;
+ for(const [label,value,sub] of [
+ ['Telemetry duration',Math.floor(elapsed/3600)+'h '+Math.floor(elapsed%3600/60)+'m','Includes taxi and stops'],
+ ['Peak altitude',fmt(s.max_altitude_ft)+' ft',fmt(Math.round(s.max_altitude_ft*.3048))+' m'],
+ ['Detector readings',n?fmt(n):'Telemetry only',n?fmt(s.located)+' located · '+fmt(s.missing_position)+' unlocated':'No matching recording'],
+ ['Sampled time',n?fmt(s.coverage_pct)+'%':'—',size?'Median raw '+(k===4?'dose rate':'count rate')+' · '+fmt((sorted[(size-1)>>1]+sorted[size>>1])/2):'No comparable samples']]){
+ const card=document.createElement('div'),b=document.createElement('b'),t=document.createElement('small');card.className='stat';b.textContent=value;t.textContent=sub;card.append(label,b,t);$('stats').append(card)}
+ draw()
+}
+function surface(id){
+ const c=$(id),w=c.clientWidth,h=c.clientHeight,d=window.devicePixelRatio||1,g=c.getContext('2d');c.width=w*d;c.height=h*d;g.scale(d,d);g.fillStyle=light?'#ffffff':'#10202f';g.fillRect(0,0,w,h);g.font='12px system-ui';
+ function line(x,y,u,v,color,width=1){g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()}
+ function dot(x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()}
+ function text(v,x,y,color=muted,align='left'){g.fillStyle=color;g.textAlign=align;g.fillText(v,x,y)}
+ return {g,w,h,line,dot,text}
+}
+const usMap=routeMap($('route'),draw);
+function draw(){
+ const r=samples[+range.value],k=+metric.value;
+ $('detail').textContent=[clock(r[3])+' UTC',r[2]==null?'No position':fmt(r[2])+' ft',...(data.length?[r[6]||'Phase unknown','Dose rate '+fmt(r[4]),'Count rate '+fmt(r[5]),r[11],...(r[12]==null?[]:['GPS altitude '+fmt(r[12])+' m'])]:[])].join('   ·   ');
+ {
+ const {w,h,line,dot,g}=surface('route');
+ const {xy,endpoints}=usMap.paint(g,w,h,path,s.route,light);
+ path.forEach((p,i)=>{if(i&&p[3]-path[i-1][3]<=GAP_LIMIT)line(...xy(path[i-1]),...xy(p),mint,2.4)});
+ endpoints();
+ if(r[0]!=null){dot(...xy(r),7,ink);dot(...xy(r),5,'#dd8731')}
+ }
+ const {w,h,line,dot,text,g}=surface('plot'),W=w-72,X=t=>54+W*t/elapsed;
+ const maxAlt=Math.max(1,Math.ceil(s.max_altitude_ft/5000)*5000),peak=data.reduce((v,p)=>Math.max(v,p[k]),0)||1;
+ const Y=p=>125-90*p[2]/maxAlt,Z=p=>270-90*p[k]/peak;
+ text('Altitude · ft',54,18,mint);text(data.some(p=>p[k]!=null)?metric.selectedOptions[0].text:'No comparable readings for this channel',54,163,gold);
+ for(let j=0;j<=2;j++){for(const [y,max] of [[125,maxAlt],[270,peak]]){line(54,y-45*j,w-18,y-45*j,light?'#c8dbe3':'#2a4254');if(y===125||data.length)text(fmt(max*j/2),48,y-45*j+4,muted,'right')}}
+ const ticks=w<500?3:6;
+ for(let j=0;j<=ticks;j++){const t=elapsed*j/ticks,x=X(t);line(x,35,x,125,light?'#dae7ee':'#23394b');line(x,180,x,270,light?'#dae7ee':'#23394b');text(clock(t).slice(0,5),x,293,muted,'center')}
+ path.forEach((p,i)=>{const a=path[i-1];dot(X(p[3]),Y(p),1,mint);if(a&&p[3]-a[3]<=GAP_LIMIT)line(X(a[3]),Y(a),X(p[3]),Y(p),mint,2)});
+ g.globalAlpha=.66;data.filter(p=>p[k]!=null).forEach(p=>dot(X(p[3]),Z(p),1.5,gold));g.globalAlpha=1;
+ const x=X(r[3]);line(x,32,x,128,ink);line(x,177,x,273,ink);if(r[2]!=null)dot(x,Y(r),4,ink);if(r[k]!=null&&data.length)dot(x,Z(r),4,ink)
+}
+function inspect(e){
+ const target=(e.offsetX-54)/($('plot').clientWidth-72)*elapsed;
+ let a=0,b=samples.length-1;while(a<b){const mid=(a+b)>>1;if(samples[mid][3]<target)a=mid+1;else b=mid}
+ range.value=a&&target-samples[a-1][3]<samples[a][3]-target?a-1:a;draw()
+}
+$('plot').onpointermove=inspect;$('plot').onclick=inspect;range.oninput=draw;metric.onchange=refresh;window.onresize=draw;fromAddress();
+</script></html>

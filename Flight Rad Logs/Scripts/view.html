@@ -1,0 +1,296 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FRCE · Flight radiation dashboard</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:#0a111b;color:#e5edf6;font:15px/1.48 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#101e2c;color:white}main,.wrap{max-width:1340px;margin:auto;padding:22px 4vw}
+header .wrap{padding-bottom:14px}h1,h2,p{margin:0}h1{font-size:clamp(22px,3vw,32px);letter-spacing:-.8px}h2{font-size:22px;letter-spacing:-.4px}
+small{font-weight:700;color:#86dfce;letter-spacing:2px;font-size:11px}
+button,select{cursor:pointer;font:inherit;color:inherit;border:1px solid #30465c;border-radius:8px;background:#192b3c;padding:9px 12px;max-width:100%}
+button:hover{background:#253f52}nav,#legend,.controls,.heading{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+nav{margin-top:16px}nav button{background:#203547;border:0;font-size:14px;color:#e0edf4;padding:9px 11px}
+nav button:hover{background:#37596c}nav button[aria-pressed=true]{background:#93e6d3;color:#103a42;font-weight:650}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+#stats div,section{background:#111f2e;border:1px solid #273a4c;border-radius:13px;padding:16px 20px}
+#stats div{font-size:13px;color:#acc0d2}#stats strong{font-size:26px;color:#f3f8ff;display:block;letter-spacing:-.6px}
+section{padding:22px}.heading{justify-content:space-between;gap:14px}.controls{align-items:end;gap:12px}
+label{display:grid;gap:4px;color:#acc0d2;font-size:13px}select{color:#e3eef8;font-size:14px}
+#info{margin:6px 0;color:#b4c7d7}#list{display:grid;gap:8px;margin:16px 0}
+#list:empty,#legend:empty,#tip:empty,[hidden]{display:none!important}
+#list button{display:grid;grid-template-columns:1.2fr 1fr 1.3fr 1.5fr 1fr;align-items:center;text-align:left;gap:10px;padding:16px}
+#list strong{text-align:right;color:#62e4c8}i{display:block;background:#2b4153;height:9px;border-radius:6px}b{display:block;height:100%;background:#39cbb0;border-radius:6px}
+#legend span{border-left:4px solid;padding:3px 9px;font-size:13px}#legend{margin:12px 0}
+canvas{width:100%;height:clamp(330px,46vh,580px);display:block}
+#tip{background:#192d40;color:#b1e7f8;margin:10px 0;padding:10px;border-radius:7px;font-size:14px}
+#desc,footer{font-size:13px;color:#a5b8cc}footer{margin:16px 0}
+@media(max-width:760px){#stats{grid-template-columns:repeat(2,1fr);gap:6px}#stats div,section{padding:12px}#list button{grid-template-columns:1fr 1fr;font-size:13px}#list i{grid-column:1/-1;grid-row:3}nav button{font-size:12px;padding:7px}nav{gap:4px}.controls,label,select{max-width:100%}}
+#mapTools:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:10px 0;font-size:12px}
+#mapTools button{border:1px solid #57778b;border-radius:7px;background:#1a3447;color:white;padding:5px 11px;font:600 14px system-ui;cursor:pointer}
+#mapTools button:hover{background:#30556d}#mapTools a{color:inherit;text-decoration:underline;margin-left:auto}
+#routeActions:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+#routeActions a{padding:8px 14px;border-radius:8px;background:#64e2c3;color:#102434;text-decoration:none;font-weight:650;font-size:14px}
+#routeActions button:disabled{opacity:.55;cursor:default}
+#legend button{font-size:13px;padding:7px 10px}
+</style>
+<!-- SUITE -->
+<main><h1>Flight dashboard</h1><nav id="tabs" aria-label="Visualizations"></nav><div id="stats"></div><section>
+<div class="heading"><h2 id="title"></h2><div class="controls">
+<label id="picker">Flight<select id="flight"></select></label>
+<label id="measure">Measurement<select id="metric"><option value="4">Dose rate · raw</option><option value="5">Count rate · raw</option><option value="9">Dose rate · µSv/h</option><option value="10">Count rate · cps</option></select></label>
+<label id="turn">Rotation<input id="angle" type="range" min="-180" max="180" value="22"></label></div></div>
+<div id="routeActions" hidden><button id="prevTrip">‹ Previous</button><button id="nextTrip">Next ›</button><button id="allTrips">All flights</button><a id="homeTrip" href="../main.html">Home</a></div>
+<div id="info"></div><div id="list"></div><div id="legend"></div><div id="mapTools" hidden><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="fitRoute">Fit route</button><span>Pinch or scroll to zoom · Drag to pan</span><a href="../Scripts/Map-License.txt">Map data · Folium</a></div><canvas id="plot"></canvas><div id="airportChoices"></div><div id="tip"></div><div id="desc"></div></section>
+<footer>Raw units can differ between recordings. Confirm the export scales before comparing magnitudes. Detector readings do not represent total cosmic radiation exposure.</footer></main>
+<script>
+/* ROUTE_MAP */
+/* THEME */
+const flights=DATA_HERE;
+const $=id=>document.getElementById(id);
+const [flight,metric,angle,info,list,plot,tip,desc,legend]=['flight','metric','angle','info','list','plot','tip','desc','legend'].map($);
+const ctx=plot.getContext('2d'),fmt=x=>Number(x.toFixed(3)).toLocaleString('en-US');
+const views={compare:'Overview',map:'Route map',heat:'Heatmap',three:'3D path',profile:'Altitude profile',alt:'Altitude vs. radiation',time:'Rate over time',box:'Altitude bands',lat:'Latitude',phase:'Ascent vs. descent',dose:'Cumulative dose'};
+const darkPalette=['#51e3c3','#ffb25c','#c29bff','#62baff','#ff7eac','#c2de65'];
+const measured=flights.filter(f=>f.data.length),sum=k=>flights.reduce((v,f)=>v+f.s[k],0);
+const best=flights.reduce((a,b)=>a.data.length>b.data.length?a:b);
+let active='START_MODE',selected=flights.indexOf(best),altSelection='all',hits=[];
+for(const [label,value] of [['Flight tracks',flights.length],['With radiation data',measured.length],['Paired readings',sum('readings')],['Located readings',sum('located')]]){
+ const card=document.createElement('div'),num=document.createElement('strong');num.textContent=fmt(value);card.append(num,label);$('stats').append(card)}
+for(const opt of metric.options)if(+opt.value>5)opt.disabled=!flights.some(f=>f.data.some(r=>r[+opt.value]!=null));
+for(const [key,name] of Object.entries(views)){
+ const button=document.createElement('button');button.textContent=name;button.dataset.view=key;button.onclick=()=>navigate(key);$('tabs').append(button)}
+function navigate(key){
+ active=key;
+ for(const btn of $('tabs').children)btn.setAttribute('aria-pressed',btn.dataset.view===key);
+ $('title').textContent=key==='compare'?'Flight coverage':views[key];
+ const telemetry=['map','three','profile','compare'].includes(key);
+ $('picker').hidden=key==='compare';$('measure').hidden=['compare','profile','dose'].includes(key);$('turn').hidden=key!=='three';
+ flight.replaceChildren();
+ if(key==='alt'||key==='map')flight.add(new Option('All flights','all'));
+ flights.forEach(({s},i)=>{if(telemetry||s.readings)flight.add(new Option(s.flight_id+'  ·  '+s.route,i))});
+ flight.value=key==='alt'?altSelection:key==='map'?mapChoice:String(selected);
+ if(flight.selectedIndex<0&&flight.options.length)flight.value=String(flights.indexOf(best));
+ draw()
+}
+const usMap=routeMap(plot,draw);
+const mapPath=flights.flatMap(f=>f.path);
+let mapChoice='all',routeSegments=[],airports=[],pointerStart=null,moved=false;
+function selectMap(value){
+ mapChoice=String(value);
+ if(mapChoice!=='all')selected=Number(mapChoice);
+ flight.value=mapChoice;
+ draw()
+}
+function stepFlight(direction){
+ const n=flights.length;
+ selectMap(mapChoice==='all'?(direction>0?0:n-1):(selected+direction+n)%n)
+}
+$('prevTrip').onclick=()=>stepFlight(-1);
+$('nextTrip').onclick=()=>stepFlight(1);
+$('allTrips').onclick=()=>selectMap('all');
+plot.addEventListener('pointerdown',e=>{pointerStart=[e.clientX,e.clientY];moved=false});
+plot.addEventListener('pointermove',e=>{
+ if(pointerStart&&Math.hypot(e.clientX-pointerStart[0],e.clientY-pointerStart[1])>4)moved=true
+});
+plot.addEventListener('pointerup',()=>{pointerStart=null});
+plot.addEventListener('pointercancel',()=>{pointerStart=null;moved=true});
+function routesOverview(w,h,palette){
+ const {xy}=usMap.paint(ctx,w,h,mapPath,'',light);
+ const hubs=new Map();
+ routeSegments=[];airports=[];
+ ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+ for(const [i,f] of flights.entries()){
+  const color=palette[i%palette.length],name=f.s.flight_id+' · '+f.s.route;
+  const button=document.createElement('button');button.textContent=name;button.style.borderLeft='5px solid '+color;
+  button.onclick=()=>selectMap(i);legend.append(button);
+  const pts=f.path.map(xy);
+  ctx.beginPath();
+  pts.forEach(([x,y],j)=>{
+   if(!j||f.path[j][3]-f.path[j-1][3]>GAP_LIMIT){ctx.moveTo(x,y);return}
+   ctx.lineTo(x,y);
+   const [a,b]=pts[j-1];
+   routeSegments.push([a,b,x,y,i,name])
+  });
+  ctx.strokeStyle=color;ctx.lineWidth=2.8;ctx.stroke();
+  ctx.fillStyle=color;
+  for(const row of f.data){
+   if(row[0]==null)continue;
+   const [x,y]=xy(row);
+   ctx.fillRect(x-1.65,y-1.65,3.3,3.3)
+  }
+  const codes=f.s.route.split(' → ');
+  [pts[0],pts.at(-1)].forEach(([x,y],j)=>{
+   const code=codes[j]||f.s.flight_id+(j?' arrival':' departure');
+   if(!hubs.has(code))hubs.set(code,{code,x,y,flights:new Set()});
+   hubs.get(code).flights.add(i)
+  })
+ }
+ ctx.font='bold 12px system-ui';ctx.textAlign='center';
+ for(const hub of hubs.values()){
+  const {code,x,y}=hub;if(x<0||x>w||y<0||y>h)continue;
+  const width=ctx.measureText(code).width+14,cx=Math.min(w-width/2,Math.max(width/2,x)),cy=y<34?y+21:y-19;
+  ctx.fillStyle='#0b1927';ctx.fillRect(cx-width/2,cy-11,width,22);
+  ctx.fillStyle='#fff';ctx.fillText(code,cx,cy+4);
+  ctx.beginPath();ctx.arc(x,y,4.5,0,2*Math.PI);ctx.fill();ctx.strokeStyle='#102132';ctx.lineWidth=2;ctx.stroke();
+  airports.push({...hub,cx,cy,width})
+ }
+ ctx.restore();
+ info.textContent='All flights · '+flights.length+' flights · '+hubs.size+' airports · '+fmt(sum('located'))+' located readings';
+ tip.textContent='Select a route or a flight above. Select an airport for its flights.';
+ desc.textContent='Each color identifies a flight. Select one to see its radiation measurements. Gaps in aircraft telemetry are left open.'
+}
+function mapTarget(e){
+ const x=e.offsetX,y=e.offsetY;
+ for(const hub of airports){
+  if(Math.hypot(x-hub.x,y-hub.y)<7||(Math.abs(x-hub.cx)<hub.width/2&&Math.abs(y-hub.cy)<12))
+   return {hub,name:hub.code+' · '+Array.from(hub.flights,i=>flights[i].s.flight_id).join(' / ')}
+ }
+ let distance=64,target=null;
+ for(const [x1,y1,x2,y2,index,name] of routeSegments){
+  const dx=x2-x1,dy=y2-y1,t=Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy||1)));
+  const d=(x-x1-t*dx)**2+(y-y1-t*dy)**2;
+  if(d<=distance){distance=d;target={index,name}}
+ }
+ return target
+}
+
+function draw(){
+ usMap.show(active==="map"||active==="heat");
+ const m=active,all=m==='alt'&&flight.value==='all',f=all?best:flights[+flight.value]||best,s=f.s,k=m==='dose'?7:+metric.value,geo=['map','heat','three'].includes(m),three=m==='three',compare=m==='compare',profile=m==='profile';
+ const everyRoute=m==='map'&&flight.value==='all';
+ $('routeActions').hidden=m!=='map';
+ $('allTrips').disabled=everyRoute;
+ $('measure').hidden=everyRoute||['compare','profile','dose'].includes(m);
+ $('homeTrip').href='../main.html'+(typeof setColors==='function'?'?theme='+(light?'light':'dark'):'')+(everyRoute?'':'#'+encodeURIComponent(s.flight_id));
+ $('airportChoices').replaceChildren();plot.hidden=compare;list.replaceChildren();legend.replaceChildren();tip.textContent='';desc.textContent='';hits=[];
+ if(compare){
+ info.textContent='Select a flight to explore its route or altitude profile.';
+ flights.forEach(({s},i)=>{
+ const btn=document.createElement('button'),bar=document.createElement('i'),fill=document.createElement('b'),v=document.createElement('strong');
+ v.textContent=s.readings?s.coverage_pct+'% sampled':'Telemetry only';
+ for(const t of [s.flight_id,s.route,s.readings?fmt(s.readings)+' readings':fmt(s.telemetry_rows)+' aircraft fixes']){let span=document.createElement('span');span.textContent=t;btn.append(span)}
+ fill.style.width=s.coverage_pct+'%';if(s.readings)bar.append(fill);else bar.style.background='transparent';
+ btn.append(bar,v);btn.onclick=()=>{selected=i;mapChoice=String(i);navigate(s.readings?'map':'profile')};list.append(btn)});
+ desc.textContent='Coverage includes intervals up to MAX_RAD seconds within one recording, divided by the full telemetry window including taxi time. Telemetry-only flights have no matching radiation recording.';return}
+ info.textContent=s.flight_id+'   /   '+s.route+'   ·   '+(profile||!s.readings?fmt(s.telemetry_rows)+' aircraft fixes · '+fmt(s.max_altitude_ft)+' ft peak'+(!s.readings?' · Telemetry only':''):fmt(s.readings)+' readings   ·   '+fmt(s.located)+' located   ·   '+s.coverage_pct+'% sampled');
+ const w=plot.clientWidth,h=plot.clientHeight,D=devicePixelRatio||1;
+ plot.width=w*D;plot.height=h*D;ctx.scale(D,D);ctx.fillStyle=light?'#fff':'#112130';ctx.fillRect(0,0,w,h);ctx.font='12px system-ui';ctx.fillStyle='#badeee';
+ const palette=light?['#006659','#ba4900','#6225bb','#0759b4','#ac1767','#56700e']:darkPalette;
+ if(everyRoute){routesOverview(w,h,palette);return}
+ const owners=new Map();
+ let data=profile?f.path:(all?measured:[f]).flatMap(group=>{
+ const rows=group.data.filter(r=>r[k]!=null&&(['time','dose'].includes(m)||r[0]!=null)&&(m!=='phase'||['ascent','descent'].includes(r[6])));
+ if(all&&rows.length){
+ const color=palette[measured.indexOf(group)%palette.length],name=group.s.flight_id;
+ const item=document.createElement('span');item.style.borderColor=color;item.textContent=name+' · '+fmt(rows.length);legend.append(item);
+ for(const row of rows)owners.set(row,{color,name,index:flights.indexOf(group)})}
+ return rows});
+ if(all)info.textContent='All flights · '+legend.children.length+' of '+flights.length+' flights with usable readings · '+fmt(data.length)+' points';
+ if(!data.length&&!geo){
+ plot.hidden=true;desc.textContent=m==='dose'?'Cumulative dose requires verified dose-rate units. The current exports have no confirmed conversion. Choose Rate over time to inspect the original measurements.':k>=7?'No confirmed conversion for this measurement. Configure the recording units in Scripts/config.yaml to enable this view.':'No matching radiation measurements for this view.';return}
+ let unit=profile?'Altitude · ft':m==='dose'?'Sampled dose · µSv':metric.selectedOptions[0].text;
+ const rot=angle.value*Math.PI/180,mid=f.path[Math.floor(f.path.length/2)];
+ function xy(r){
+ if(three){let a=(r[0]-mid[0])*Math.cos(mid[1]*Math.PI/180),b=r[1]-mid[1];return [a*Math.cos(rot)-b*Math.sin(rot),.35*(a*Math.sin(rot)+b*Math.cos(rot))+r[2]/5000]}
+ if(geo)return r;
+ if(profile)return [r[3]/60,r[2]];
+ return [m==='lat'?r[1]:m==='time'||m==='dose'?r[3]/60:m==='box'?Math.floor(r[2]/5000)*5+2.5:r[2]/1000,r[k]]}
+ let coords=(geo?f.path:data).map(xy),xs=coords.map(r=>r[0]),ys=coords.map(r=>r[1]),rates=profile?ys:data.map(r=>r[k]);
+ let lo=Math.min(...xs),hi=Math.max(...xs),bottom=geo?Math.min(...ys):0,top=Math.max(...ys),min=Math.min(...rates),max=Math.max(...rates);
+ if(m==='box'){lo=0;hi=Math.ceil(hi/5)*5}
+ const L=62,T=40,W=w-L-(m==="alt"?36:24),H=h-T-58;
+ const base=geo&&!three?usMap.paint(ctx,w,h,f.path,s.route,light):null;
+ const X=x=>base?base.xy([x,0])[0]:L+(x-lo)/(hi-lo||1)*W,Y=y=>base?base.xy([0,y])[1]:T+H-(y-bottom)/(top-bottom||1)*H;
+ function line(x,y,a,b,color){ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke()}
+ function label(t,x,y,align='center'){ctx.fillStyle=(light?'#405d70':'#b2c9dc');ctx.textAlign=align;ctx.fillText(t,x,y)}
+ if(!base){
+ const ticks=m==='alt'?Math.max(1,Math.min(5,Math.floor(W/68))):5;
+ for(let i=0;i<=ticks;i++){
+ const v=i/ticks,value=lo+v*(hi-lo),feet=Math.round(value*10)*100;
+ const x=m==='alt'?X(feet/1000):L+v*W,y=T+H-v*H;line(L,y,L+W,y,(light?'#c8dbe3':'#2a4052'));line(x,T,x,T+H,(light?'#dae7ee':'#233849'));
+ if(!three){label(+((bottom+v*(top-bottom)).toFixed(geo?1:3)),L-7,y+4,'right');label(m==='alt'?feet+' ft':+value.toFixed(1),x,T+H+21)}}
+ label(three?'Projected altitude · vertically exaggerated':geo?'Latitude °':unit,L,19,'left');
+ label(three?'Rotate with the slider':geo?'Longitude °':m==='lat'?'Latitude °':profile||m==='time'||m==='dose'?'Elapsed minutes':m==='alt'?'Altitude':'Altitude · thousand ft',L+W/2,h-8);
+ }
+ const color=v=>'hsl('+(200-183*(v-min)/(max-min||1))+',88%,62%)';
+ if(geo){
+ f.path.forEach((r,i)=>{if(i&&r[3]-f.path[i-1][3]<=GAP_LIMIT){let a=xy(f.path[i-1]),b=xy(r);line(X(a[0]),Y(a[1]),X(b[0]),Y(b[1]),'#8da5b2')}});
+ if(!base)[f.path[0],f.path.at(-1)].forEach((r,i)=>{let [x,y]=xy(r);label(s.route.split(' → ')[i]||['Start','End'][i],X(x),Y(y)-10,X(x)>w/2?'right':'left')});
+ if(data.length&&!base){for(let i=0;i<90;i++){ctx.fillStyle=color(min+(max-min)*i/90);ctx.fillRect(w-155+i,11,1,7)}label(fmt(min),w-160,19,'right');label(fmt(max),w-60,19,'left')}
+ }
+ if(profile){
+ ctx.lineWidth=2;
+ data.forEach((r,i)=>{const x=X(r[3]/60),y=Y(r[2]),prev=data[i-1];
+ if(prev&&r[3]-prev[3]<=GAP_LIMIT)line(X(prev[3]/60),Y(prev[2]),x,y,(light?'#007868':'#49ddc4'));
+ hits.push([x,y,fmt(r[3]/60)+' minutes · '+fmt(r[2])+' ft'])});
+ ctx.lineWidth=1;tip.textContent='Hover over the altitude trace to inspect it.';
+ desc.textContent='Aircraft telemetry only. Breaks indicate gaps longer than GAP_LIMIT seconds.';return}
+ if(m==='box'||m==='heat'){
+ let groups=new Map();for(let r of data){let key=m==='box'?xy(r)[0]:[Math.floor(r[0]*4),Math.floor(r[1]*4)].join(',');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r[k])}
+ for(let [key,g] of groups){g.sort((a,b)=>a-b);let q=p=>g[Math.floor((g.length-1)*p)];
+ if(m==='box'){let x=X(key),d=W*1.5/hi;line(x,Y(q(0)),x,Y(q(1)),(light?'#155d78':'#8ddde9'));ctx.fillStyle='#4dcab8';ctx.fillRect(x-d,Y(q(.75)),2*d,Y(q(.25))-Y(q(.75)));line(x-d,Y(q(.5)),x+d,Y(q(.5)),'#102532');hits.push([x,Y(q(.5)),(key-2.5)+'–'+(key+2.5)+'k ft · median '+fmt(q(.5))+' · n = '+g.length])}
+ else{let [a,b]=key.split(',').map(Number),v=g.reduce((a,b)=>a+b,0)/g.length,x=X(a/4+.125),y=Y(b/4+.125);ctx.fillStyle=color(v);ctx.fillRect(x-4,y-4,8,8);hits.push([x,y,'Cell mean '+fmt(v)+' · n = '+g.length])}}
+ }else{
+ ctx.globalAlpha=geo?.85:.48;
+ for(let r of data){let [a,b]=xy(r),x=X(a),y=Y(b);ctx.fillStyle=all?owners.get(r).color:geo?color(r[k]):m==='phase'&&r[6]==='descent'?(light?'#b94a00':'#ff9d55'):(light?'#007868':'#49ddc4');ctx.beginPath();ctx.arc(x,y,geo?2.6:2,0,Math.PI*2);ctx.fill();hits.push([x,y,(all?owners.get(r).name+' · ':'')+r[11]+' · '+r[8]+' · '+fmt(r[k])+' · '+(r[2]==null?'position unavailable':(m==='alt'?Math.round(r[2]):fmt(r[2]))+' ft · '+r[6]),all?owners.get(r).index:null])}ctx.globalAlpha=1}
+ if(base){
+  base.endpoints();
+  if(data.length){
+   ctx.fillStyle=(light?'#f6fbff':'#0b1c2b');ctx.fillRect(8,h-31,200,26);
+   for(let i=0;i<84;i++){ctx.fillStyle=color(min+(max-min)*i/83);ctx.fillRect(66+i,h-21,1,7)}
+   label(fmt(min),60,h-13,'right');label(fmt(max),156,h-13,'left')
+  }
+ }
+ tip.textContent=all?'Select a dot to show its flight. Choose All flights to return.':hits.length?'Hover over a mark to inspect it.':'Telemetry only for this selection.';
+ desc.textContent=all?(k<9?'Raw export scales are unverified. Compare patterns within each flight only. ':'')+'Only readings with supported aircraft positions are plotted.':geo&&!data.length?'Aircraft route only. No radiation values available for this selection.':geo?'Gray shows supported telemetry. Color shows '+unit+(m==='heat'?' averaged in 0.25° cells.':' at located readings.') :m==='phase'?'Teal shows ascent. Orange shows descent.':m==='box'?'Boxes show the middle 50% by marker, with median lines and minimum to maximum whiskers.':'Each point represents one recorded marker.';
+}
+function closestMark(e,radius){
+ let nearest=null,best=radius*radius;
+ for(const mark of hits){
+  const d=(mark[0]-e.offsetX)**2+(mark[1]-e.offsetY)**2;
+  if(d<=best){nearest=mark;best=d}
+ }
+ return nearest
+}
+plot.onmousemove=e=>{
+ if(active==='map'&&flight.value==='all'){
+  if(e.buttons||$('airportChoices').children.length)return;
+  const target=mapTarget(e);
+  plot.style.cursor=target?'pointer':'grab';
+  tip.textContent=target?.name||'Select a route, flight or airport.';return
+ }
+ const selectable=active==='alt'&&flight.value==='all';
+ const mark=closestMark(e,selectable?6:20);
+ if(selectable)plot.style.cursor=mark?'pointer':'default';
+ tip.textContent=mark?mark[2]:selectable?'Select a dot to show its flight. Choose All flights to return.':'Hover over a mark to inspect it.'
+};
+plot.onclick=e=>{
+ if(active==='map'&&flight.value==='all'){
+  if(moved&&e.detail!==0)return;
+  const target=mapTarget(e);if(!target)return;
+  if(!target.hub){selectMap(target.index);return}
+  const hub=target.hub;
+  if(hub.flights.size===1){selectMap([...hub.flights][0]);return}
+  const choices=$('airportChoices');choices.replaceChildren();choices.append(hub.code+' · Choose a flight ');
+  for(const i of hub.flights){
+   const b=document.createElement('button');b.textContent=flights[i].s.flight_id;b.onclick=()=>selectMap(i);choices.append(b)
+  }
+  const dismiss=document.createElement('button');dismiss.textContent='Close';dismiss.onclick=()=>choices.replaceChildren();choices.append(dismiss);
+  return
+ }
+ if(active!=='alt'||flight.value!=='all')return;
+ const mark=closestMark(e,6);
+ if(mark?.[3]==null)return;
+ flight.value=String(mark[3]);flight.onchange()
+};
+flight.onchange=()=>{if(active==='map'){selectMap(flight.value);return}if(active==='alt')altSelection=flight.value;if(flight.value!=='all')selected=+flight.value;draw()};
+metric.onchange=draw;angle.oninput=draw;window.onresize=draw;
+function followLink(){
+ const [view,id]=(window.location?.hash||'').slice(1).split('/');
+ const i=flights.findIndex(f=>encodeURIComponent(f.s.flight_id)===id);
+ if(view==='alt'&&id==='all'){altSelection='all';navigate('alt')}
+ else if(view==='map'&&id==='all'){mapChoice='all';navigate('map')}
+ else if(i>=0&&Object.hasOwn(views,view)){selected=i;mapChoice=String(i);altSelection=String(i);navigate(view)}
+ else navigate(active)
+}
+window.onhashchange=followLink;followLink();
+</script></html>

@@ -1,0 +1,56 @@
+# Lazy Man's Altitude Tracker
+
+**How does the radiation reading change as the plane climbs?** Drop in a flight track and a detector recording. The tracker matches them by UTC, keeps gaps visible, and builds an offline map, altitude plot, flight reports and a searchable recording library.
+
+[Common Knowledge catalog](knowledge/flights.json) · [Agent instructions](AGENTS.md) · [Data format](docs/data.md) · [Contribute](CONTRIBUTING.md)
+
+The starting collection covers six flights, 16,188 paired readings and 16,016 readings with supported aircraft positions. The 172 remaining measurements stay in the time series. The catalog is designed for people and AI agents to fork, check, and extend with flight-height observations.
+
+![Example of the six routes between Boston, Chicago, Las Vegas and St. Louis](docs/routes.png)
+
+## Run locally
+
+Use Python 3.10 or newer. All builds use the standard library. No account, server, API key or external map tiles are required.
+
+```sh
+python3 build.py
+```
+
+Open `Flight Rad Logs/main.html` in a browser. On macOS, use `open "Flight Rad Logs/main.html"`. The browser-ready release ZIP can instead be extracted and opened directly.
+
+* **Home** starts at the newest flight. Choose a flight by date and route, step backward or forward, and move along the chart to see the matching location.
+* **Dashboard** shows every route and airport. Select a route or airport, pinch to zoom, drag to pan, or choose Fit route. The altitude scatter plot opens the selected flight when you click a point. Other views show time, latitude, altitude bands, flight phase, 3D track and cumulative dose when available.
+* **Analysis** includes time coverage, missing telemetry and individual flight reports.
+* **Knowledge** lists the flights, reported heights and sample counts by altitude. Download the 1,000 ft bands for analysis.
+* **Recordings** shows detector series with linked positions, a measurement inspector, and CSV export. The shared collection uses aircraft positions. Time-series points without coordinates stay visible.
+
+## Add a recording
+
+| File | Local destination |
+| --- | --- |
+| Aircraft CSV | `Flight Rad Logs/Raw/Flight Telemetry/` |
+| RadiaCode JSON .rctrk | `Flight Rad Logs/Raw/RadiaCode/` |
+| Utility-Tufty OpenLog journal such as F0000001.CSV | `Flight Rad Logs/Raw/Tufty/` |
+| Other tracks for private viewing | `Recording Viewer/Raw/` |
+
+Create the folders as needed and run `python3 build.py` again. An existing catalog flight already supplies the aircraft track. A new flight needs its own telemetry CSV. The [format guide](docs/data.md) covers overlap, device aliases, timing quality and unmatched rows.
+
+The **Device** selector starts disabled. It unlocks after two distinct sources supply matched flight readings. The library filters by the sources actually present in the library. A device is a recording source, not necessarily a physically independent sensor. A Tufty paired to the same detector as a phone can observe the same event twice.
+
+**All devices data** combines sample counts and the union of sampled time. Select an individual source for raw values or integrated dose. Combined charts use only channels with known conversion factors or units defined by the Tufty journal format. No conversion has been assumed for the supplied RadiaCode recordings. Unknown units stay blank. The detector is insensitive to parts of the cosmic field and cannot establish total aviation radiation exposure.
+
+## Privacy and provenance
+
+The shared files retain actual flight dates, UTC times, routes, flight numbers, aircraft coordinates, model names, standardized filenames and in-window rates. These fields can reveal an itinerary. No passenger names, detector serials, phone coordinates, addresses, original track titles, account details or out-of-window ground recordings are required. The input sources were Flightradar24 CSV and RadiaCode JSON exports. See [data notes](docs/data.md) before redistribution.
+
+Local inputs, reports, exports and generated HTML are ignored by Git. HTML embeds the displayed data. Build anything intended for distribution from a clean checkout. Never upload your working directory wholesale.
+
+## Verify
+
+```sh
+python3 validate.py
+python3 -m unittest discover -s tests
+python3 -m unittest discover -s "Flight Rad Logs/Scripts"
+```
+
+See [AGENTS.md](AGENTS.md) for the machine-readable catalog, extension points and test workflow. The [Folium boundaries](Flight%20Rad%20Logs/Scripts/Map-License.txt) are bundled under their original license.

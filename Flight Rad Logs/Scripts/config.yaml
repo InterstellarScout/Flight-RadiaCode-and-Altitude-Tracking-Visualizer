@@ -1,0 +1,11 @@
+{
+  "max_telemetry_gap": 120,
+  "max_radiation_gap": 10,
+  "clock_offsets": {},
+  "dose_to_usvh": {},
+  "count_to_cps": {},
+  "exclude_tracks": [],
+  "assign_tracks": {},
+  "routes": {},
+  "device_labels": {}
+}
