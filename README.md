@@ -45,6 +45,15 @@ The **Device** selector starts disabled. It unlocks after two distinct sources s
 
 **All devices data** combines sample counts and the union of sampled time. Select an individual source for raw values or integrated dose. Combined charts use only channels with known conversion factors or units defined by the Tufty journal format. No conversion has been assumed for the supplied RadiaCode recordings. Unknown units stay blank. The detector is insensitive to parts of the cosmic field and cannot establish total aviation radiation exposure.
 
+## How to contribute
+
+1. **Prepare your change.** For a flight, check the [catalog](knowledge/flights.json) for duplicates and test your recording locally. Keep the originals in the ignored `Raw/` folders. Code, documentation and test improvements are welcome too.
+2. **Fork or branch.** If you don’t have write access, fork the repository and create a branch in your fork. Collaborators can create a branch here.
+3. **Review and test.** For flight data, register a unique device name and stage only the cleaned track, telemetry and catalog entries. Run the [verification checks](#how-to-verify) and rebuild.
+4. **Open a pull request** against this repository’s `main` branch. Include your test results and address review feedback. A maintainer merges the change after the checks and review pass.
+
+Follow the [contribution guide](CONTRIBUTING.md) for Git commands, the flight file checklist and how to sync after a merge.
+
 ## Privacy and provenance
 
 The shared files retain actual flight dates, UTC times, routes, flight numbers, aircraft coordinates, model names, standardized filenames and in-window rates. These fields can reveal travel patterns. Do not submit personal itineraries, passengers’ personally identifiable information (PII), detector serial numbers, phone coordinates, addresses, original track titles, account details or out-of-window ground recordings. The input sources were Flightradar24 CSV and RadiaCode JSON exports. See [data notes](docs/data.md) before redistribution.
