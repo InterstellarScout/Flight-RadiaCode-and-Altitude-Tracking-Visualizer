@@ -357,7 +357,7 @@ if __name__=='__main__':
     args=parser.parse_args()
     previous=None
     while True:
-        files=[*inputs('Flight Telemetry','csv'),*inputs('RadiaCode','rctrk'),*inputs('Tufty','csv'),*(ROOT/'Raw').glob('settings.json'),KNOWLEDGE/'devices.json',KNOWLEDGE/'flights.json',ROOT/'Scripts/config.yaml',ROOT/'Scripts/home.html',ROOT/'Scripts/view.html',ROOT/'Scripts/route-map.js',ROOT/'Scripts/us-states.json',ROOT/'Scripts/Map-License.txt',UI/'styles.css',UI/'theme.js']
+        files=[*inputs('Flight Telemetry','csv'),*inputs('RadiaCode','rctrk'),*inputs('Tufty','csv'),*(ROOT/'Raw').glob('settings.json'),KNOWLEDGE/'devices.json',KNOWLEDGE/'flights.json',ROOT/'Scripts/config.yaml',ROOT/'Scripts/home.html',ROOT/'Scripts/view.html',ROOT/'Scripts/route-map.js',ROOT/'Scripts/us-states.json',ROOT/'Scripts/Map-License.txt',UI/'styles.css',UI/'theme.js',UI/'scales.js']
         state=[(f,f.stat().st_mtime_ns,f.stat().st_size) for f in files]
         if state!=previous:
             try:

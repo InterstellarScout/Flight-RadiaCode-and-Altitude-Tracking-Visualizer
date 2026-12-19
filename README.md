@@ -24,6 +24,10 @@ Open `Flight Rad Logs/main.html` in a browser. On macOS, use `open "Flight Rad L
 * **Knowledge** lists the flights, reported heights and sample counts by altitude. Download the 1,000 ft bands for analysis.
 * **Recordings** shows detector series with linked positions, a measurement inspector, and CSV export. The shared collection uses aircraft positions. Time-series points without coordinates stay visible.
 
+## Reading scales
+
+Charts automatically fit the visible readings when you change flights, devices, sessions or measurements. Each axis includes a small margin so you can see changes even when a detector has a high baseline. All flights on the same plot share one scale. Compare the tick labels when switching charts. Scaling preserves every measured value and does not calibrate one detector against another.
+
 ## Temperature views
 
 Use **Show temperature** at the bottom of Home to hide or show temperature throughout the visualizer. It starts on. Move the time slider to inspect temperature, altitude and radiation together. This display preference leaves the exported measurements intact.

@@ -27,7 +27,7 @@ canvas{display:block;width:100%;height:clamp(260px,36vh,480px);cursor:crosshair;
 <div class="tools"><select id="period" aria-label="Session"></select><select id="rate" aria-label="Metric"><option value="doseRate">Dose rate · raw</option><option value="countRate">Count rate · raw</option><option id="tempOption" value="temp">Temperature · raw</option></select><select id="zone" aria-label="Time zone"><option value="utc">UTC</option><option value="local">Local time</option></select><button id="export">Export CSV</button></div>
 <div id="stats" class="grid"></div>
 <div class="plots"><article><div class="row"><h2>GPS track</h2><small>North ↑</small></div><canvas id="map"></canvas><small id="scale"></small></article>
-<article><div class="row"><h2 id="series"></h2><small>Elapsed time</small></div><canvas id="timeline"></canvas><small>Select a point to locate it on both charts.</small></article></div>
+<article><div class="row"><h2 id="series"></h2><small>Elapsed time · auto scale</small></div><canvas id="timeline"></canvas><small>Select a point to locate it on both charts.</small></article></div>
 <article><div class="row"><h2>Measurement inspector</h2><em id="index"></em></div><p id="detail"></p><input id="scrub" type="range" aria-label="Measurement" min="0" value="0" step="1"></article>
 <footer><p id="source"></p>Raw values retain the original export scale. Gaps over 60 seconds break the trace. Files added here stay in this tab until closed.</footer></section></main>
 <script>
@@ -101,9 +101,9 @@ function draw(){
  const located=m=>Number.isFinite(m.lon)&&Number.isFinite(m.lat);
  const geo=rows.filter(located);
  const [low,high]=extent(rows.map(r=>r[key])),[west,east]=extent(geo.map(r=>r.lon)),[south,north]=extent(geo.map(r=>r.lat));
- const baseline=key==='temp'?low-(high-low||1)*.05:0;
+ const scale=readingScale([low,high],key==='temp');
  const duration=rows.at(-1).date-rows[0].date,cos=Math.cos((north+south)*Math.PI/360);
- $('scale').textContent=!geo.length?'No locations available':'Blue '+fmt(low)+'  →  amber '+fmt(high)+'  ·  '+fmt(111.2*(east-west)*cos)+' km east–west';
+ $('scale').textContent=!geo.length?'No locations available':'Blue '+scale.format(low)+'  →  amber '+scale.format(high)+'  ·  '+fmt(111.2*(east-west)*cos)+' km east–west';
  for(const id of ['map','timeline']){
  const map=id==='map',c=$(id),g=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,dpr=window.devicePixelRatio||1;
  c.width=w*dpr;c.height=h*dpr;g.scale(dpr,dpr);g.fillStyle=(light?'#ffffff':'#112130');g.fillRect(0,0,w,h);g.font='11px system-ui';
@@ -111,8 +111,8 @@ function draw(){
  function line(x,y,u,v,color){g.strokeStyle=color;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()}
  for(let a=0;a<=4;a++){
  const y=20+H*(1-a/4),x=L+W*a/4;line(L,y,L+W,y,(light?'#d4e2ed':'#243b4e'));line(x,20,x,H+20,(light?'#d4e2ed':'#243b4e'));
- if(!map){g.fillStyle=(light?'#405d70':'#a5bbce');g.textAlign='right';g.fillText(fmt(+(baseline+(high-baseline)*a/4).toFixed(2)),L-6,y+4);g.textAlign=a===4?'right':'center';g.fillText(duration>10800?fmt(+(duration*a/14400).toFixed(1))+'h':duration<240?fmt(Math.round(duration*a/4))+'s':fmt(Math.round(duration*a/240))+'m',x,H+40)}}
- const xy=points[id]=rows.map(m=>map&&!located(m)?[NaN,NaN]:map?[w/2+(m.lon-(east+west)/2)*cos*S,20+H/2-(m.lat-(north+south)/2)*S]:[L+(m.date-rows[0].date)/(duration||1)*W,20+H*(1-(m[key]-baseline)/(high-baseline||1))]);
+ if(!map){g.fillStyle=(light?'#405d70':'#a5bbce');g.textAlign='right';g.fillText(scale.tick(a/4),L-6,y+4,L-8);g.textAlign=a===4?'right':'center';g.fillText(duration>10800?fmt(+(duration*a/14400).toFixed(1))+'h':duration<240?fmt(Math.round(duration*a/4))+'s':fmt(Math.round(duration*a/240))+'m',x,H+40)}}
+ const xy=points[id]=rows.map(m=>map&&!located(m)?[NaN,NaN]:map?[w/2+(m.lon-(east+west)/2)*cos*S,20+H/2-(m.lat-(north+south)/2)*S]:[L+(m.date-rows[0].date)/(duration||1)*W,20+H*(1-scale.ratio(m[key]))]);
  g.globalAlpha=.76;
  xy.forEach(([x,y],j)=>{if(!Number.isFinite(x))return;const m=rows[j],last=rows[j-1],color='hsl('+(200-165*(m[key]-low)/(high-low||1))+',90%,65%)';
  if(key!=='temp'&&last&&(!map||located(last))&&m.date-last.date<=60&&m.session===last.session)line(...xy[j-1],x,y,map?'#526c7d':'#478b99');

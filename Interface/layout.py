@@ -60,6 +60,8 @@ def render(template,page,active,style):
         template=template.replace('Cumulative dose requires verified dose-rate units. The current exports have no confirmed conversion. Choose Rate over time to inspect the original measurements.', 'Select a single device for cumulative dose.').replace('Dose rate · raw','Dose rate · µSv/h').replace('Count rate · raw','Count rate · cps').replace('Median raw dose rate','Median µSv/h').replace('Median raw count rate','Median cps').replace('Median raw ','Median ').replace('Integrated sampled dose is unavailable without verified units.','Choose an individual device to inspect sampled dose.')
     css=Path(__file__).with_name('styles.css').read_text()
     script=Path(__file__).with_name('theme.js').read_text()
+    if style in ('home','dashboard','viewer'):
+        script+=Path(__file__).with_name('scales.js').read_text()
     if not viewer:
         script+="""
 document.getElementById('deviceScope').onchange=function(){
