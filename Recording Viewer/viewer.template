@@ -24,7 +24,7 @@ canvas{display:block;width:100%;height:clamp(260px,36vh,480px);cursor:crosshair;
 <!-- SUITE --><div class="pagehead"><h1>Recording viewer</h1><div class="row"><small>Offline · Drop .rctrk files here</small><button id="add">Open files</button><input hidden multiple type="file" id="files" accept=".rctrk,.json"></div></div>
 <main><aside><div class="row"><h2>Library</h2><em id="total"></em></div><input id="search" type="search" placeholder="Search name, date or device" aria-label="Search recordings"><div id="library"></div></aside>
 <section><p id="notice" role="status"></p><h2 id="title"></h2><p id="when"></p>
-<div class="tools"><select id="period" aria-label="Session"></select><select id="rate" aria-label="Metric"><option value="doseRate">Dose rate · raw</option><option value="countRate">Count rate · raw</option></select><select id="zone" aria-label="Time zone"><option value="utc">UTC</option><option value="local">Local time</option></select><button id="export">Export CSV</button></div>
+<div class="tools"><select id="period" aria-label="Session"></select><select id="rate" aria-label="Metric"><option value="doseRate">Dose rate · raw</option><option value="countRate">Count rate · raw</option><option id="tempOption" value="temp">Temperature · raw</option></select><select id="zone" aria-label="Time zone"><option value="utc">UTC</option><option value="local">Local time</option></select><button id="export">Export CSV</button></div>
 <div id="stats" class="grid"></div>
 <div class="plots"><article><div class="row"><h2>GPS track</h2><small>North ↑</small></div><canvas id="map"></canvas><small id="scale"></small></article>
 <article><div class="row"><h2 id="series"></h2><small>Elapsed time</small></div><canvas id="timeline"></canvas><small>Select a point to locate it on both charts.</small></article></div>
@@ -78,11 +78,14 @@ function choose(r){
 }
 function refresh(){
  const p=$('period').value;rows=current.data.filter(m=>p==='all'||m.session===+p);key=$('rate').value;
+ const canShow=showTemperature&&rows.some(m=>Number.isFinite(m.temp));
+ $('tempOption').hidden=$('tempOption').disabled=!canShow;
+ if(key==='temp'&&!canShow)key=$('rate').value='doseRate';
  const available=rows.filter(m=>Number.isFinite(m[key]));
  if(!available.length){key=key==='doseRate'?'countRate':'doseRate';$('rate').value=key}
  rows=rows.filter(m=>Number.isFinite(m[key]));
  $('when').textContent=stamp(rows[0].date)+'  –  '+stamp(rows.at(-1).date)+'  ·  '+current.devices;
- $('series').textContent=key==='doseRate'?'Dose rate · raw':'Count rate · raw';
+ $('series').textContent=key==='temp'?'Temperature · units and sensor unverified':key==='doseRate'?'Dose rate · raw':'Count rate · raw';
  const sorted=rows.map(r=>r[key]).sort((a,b)=>a-b),n=sorted.length;
  $('stats').replaceChildren();
  for(const [label,value] of [['Readings',n],['Minimum',sorted[0]],['Median',(sorted[(n-1)>>1]+sorted[n>>1])/2],['Maximum',sorted.at(-1)]]){
@@ -93,11 +96,12 @@ function draw(){
  if(!rows.length)return;
  const i=+$('scrub').value,r=rows[i],n=rows.length;
  $('index').textContent=fmt(i+1)+' / '+fmt(n);
- $('detail').textContent=[stamp(r.date),r.lat==null||r.lon==null?'Position unavailable':r.lat.toFixed(5)+'°, '+r.lon.toFixed(5)+'°',r.altitude_ft==null?'':'Aircraft '+fmt(r.altitude_ft)+' ft',r.device_altitude_m==null?'':'GPS '+fmt(r.device_altitude_m)+' m','Dose '+fmt(r.doseRate),'Count '+fmt(r.countRate)].join('   ·   ');
+ $('detail').textContent=[stamp(r.date),r.lat==null||r.lon==null?'Position unavailable':r.lat.toFixed(5)+'°, '+r.lon.toFixed(5)+'°',r.altitude_ft==null?'':'Aircraft '+fmt(r.altitude_ft)+' ft',r.device_altitude_m==null?'':'GPS '+fmt(r.device_altitude_m)+' m','Dose '+fmt(r.doseRate),'Count '+fmt(r.countRate),...(showTemperature&&Number.isFinite(r.temp)?['Temperature · raw '+fmt(r.temp)]:[])].join('   ·   ');
  const extent=values=>values.reduce(([a,b],v)=>[Math.min(a,v),Math.max(b,v)],[Infinity,-Infinity]);
  const located=m=>Number.isFinite(m.lon)&&Number.isFinite(m.lat);
  const geo=rows.filter(located);
  const [low,high]=extent(rows.map(r=>r[key])),[west,east]=extent(geo.map(r=>r.lon)),[south,north]=extent(geo.map(r=>r.lat));
+ const baseline=key==='temp'?low-(high-low||1)*.05:0;
  const duration=rows.at(-1).date-rows[0].date,cos=Math.cos((north+south)*Math.PI/360);
  $('scale').textContent=!geo.length?'No locations available':'Blue '+fmt(low)+'  →  amber '+fmt(high)+'  ·  '+fmt(111.2*(east-west)*cos)+' km east–west';
  for(const id of ['map','timeline']){
@@ -107,11 +111,11 @@ function draw(){
  function line(x,y,u,v,color){g.strokeStyle=color;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()}
  for(let a=0;a<=4;a++){
  const y=20+H*(1-a/4),x=L+W*a/4;line(L,y,L+W,y,(light?'#d4e2ed':'#243b4e'));line(x,20,x,H+20,(light?'#d4e2ed':'#243b4e'));
- if(!map){g.fillStyle=(light?'#405d70':'#a5bbce');g.textAlign='right';g.fillText(fmt(+(high*a/4).toFixed(2)),L-6,y+4);g.textAlign=a===4?'right':'center';g.fillText(duration>10800?fmt(+(duration*a/14400).toFixed(1))+'h':duration<240?fmt(Math.round(duration*a/4))+'s':fmt(Math.round(duration*a/240))+'m',x,H+40)}}
- const xy=points[id]=rows.map(m=>map&&!located(m)?[NaN,NaN]:map?[w/2+(m.lon-(east+west)/2)*cos*S,20+H/2-(m.lat-(north+south)/2)*S]:[L+(m.date-rows[0].date)/(duration||1)*W,20+H*(1-m[key]/(high||1))]);
+ if(!map){g.fillStyle=(light?'#405d70':'#a5bbce');g.textAlign='right';g.fillText(fmt(+(baseline+(high-baseline)*a/4).toFixed(2)),L-6,y+4);g.textAlign=a===4?'right':'center';g.fillText(duration>10800?fmt(+(duration*a/14400).toFixed(1))+'h':duration<240?fmt(Math.round(duration*a/4))+'s':fmt(Math.round(duration*a/240))+'m',x,H+40)}}
+ const xy=points[id]=rows.map(m=>map&&!located(m)?[NaN,NaN]:map?[w/2+(m.lon-(east+west)/2)*cos*S,20+H/2-(m.lat-(north+south)/2)*S]:[L+(m.date-rows[0].date)/(duration||1)*W,20+H*(1-(m[key]-baseline)/(high-baseline||1))]);
  g.globalAlpha=.76;
  xy.forEach(([x,y],j)=>{if(!Number.isFinite(x))return;const m=rows[j],last=rows[j-1],color='hsl('+(200-165*(m[key]-low)/(high-low||1))+',90%,65%)';
- if(last&&(!map||located(last))&&m.date-last.date<=60&&m.session===last.session)line(...xy[j-1],x,y,map?'#526c7d':'#478b99');
+ if(key!=='temp'&&last&&(!map||located(last))&&m.date-last.date<=60&&m.session===last.session)line(...xy[j-1],x,y,map?'#526c7d':'#478b99');
  g.fillStyle=color;g.fillRect(x-1.3,y-1.3,2.6,2.6)});
  g.globalAlpha=1;const [x,y]=xy[i];if(!Number.isFinite(x))continue;if(!map)line(x,20,x,H+20,(light?'#28465a99':'#ffffff88'));
  g.beginPath();g.arc(x,y,6,0,Math.PI*2);g.strokeStyle=(light?'#183148':'#fff');g.lineWidth=2;g.stroke();
@@ -121,8 +125,8 @@ for(const id of ['map','timeline'])$(id).onclick=e=>{
  let idx=0,min=Infinity;points[id].forEach(([x,y],i)=>{let d=(x-e.offsetX)**2+(y-e.offsetY)**2;if(d<min){min=d;idx=i}});if(min<Infinity){$('scrub').value=idx;draw()}
 };
 $('export').onclick=()=>{
- const fields=['date','lat','lon','doseRate','countRate','session','altitude_ft','device_altitude_m'];
- const csv=['timestamp_utc,unix_seconds,latitude,longitude,dose_rate_raw,count_rate_raw,session,altitude_ft,device_altitude_m',...rows.map(m=>[new Date(m.date*1000).toISOString(),...fields.map(k=>k==='session'?m.session+1:m[k])].join(','))].join('\r\n');
+ const fields=['date','lat','lon','doseRate','countRate','session','altitude_ft','device_altitude_m','temp'];
+ const csv=['timestamp_utc,unix_seconds,latitude,longitude,dose_rate_raw,count_rate_raw,session,altitude_ft,device_altitude_m,temperature_raw',...rows.map(m=>[new Date(m.date*1000).toISOString(),...fields.map(k=>k==='session'?m.session+1:k==='temp'&&!Number.isFinite(m.temp)?'':m[k])].join(','))].join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=current.names[0].split('/').pop().replace(/\.rctrk$/i,'')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 };
 async function loadFiles(files){

@@ -19,7 +19,7 @@ FIELDS = ('flight_id device device_altitude_m timing_quality position_quality ti
           'heading_deg vertical_speed_fpm dose_rate_usvh count_rate_cps cumulative_dose_usv '
           'flight_phase elapsed_seconds telemetry_interpolated telemetry_gap_seconds '
           'clock_offset_seconds data_quality dose_rate_raw count_rate_raw source marker_index '
-          'original_utc gps_distance_km gps_lat gps_lon integrated_seconds').split()
+          'original_utc gps_distance_km gps_lat gps_lon integrated_seconds temperature_raw').split()
 
 def utc(t):
     return datetime.datetime.fromtimestamp(t,datetime.timezone.utc).isoformat().replace('+00:00','Z')
@@ -127,7 +127,7 @@ def correlate(fid,track,events,c):
                     seconds+=delta
             prev_dose=t,name,rate
         prev=t,name,rate
-        rows.append(dict(p,device=m.get('device','RadiaCode'),device_altitude_m=m.get('device_altitude_m'),
+        rows.append(dict(p,temperature_raw=m.get('temp'),device=m.get('device','RadiaCode'),device_altitude_m=m.get('device_altitude_m'),
             timing_quality=m.get('timing_quality'),position_quality=m.get('position_quality'),gps_lat=m.get('lat'),gps_lon=m.get('lon'),flight_id=fid,timestamp_utc=utc(t),source=name,marker_index=i,
             original_utc=utc(m['date']),elapsed_seconds=t-track[0][0],clock_offset_seconds=t-m['date'],
             dose_rate_raw=m['doseRate'],count_rate_raw=m['countRate'],dose_rate_usvh=rate,
@@ -179,6 +179,9 @@ def run():
         if not badge:
             for m in markers:
                 if not isinstance(m.get('date'),(int,float)) or not math.isfinite(m['date']):raise ValueError(f'{n}: invalid UTC')
+                temp=m.get('temp')
+                if temp is not None and (type(temp) not in (int,float) or not math.isfinite(temp)):
+                    raise ValueError(f'{n}: invalid temperature')
                 for field in ('countRate','doseRate'):
                     value=m.get(field)
                     if value is None or not math.isfinite(value) or value<0:raise ValueError(f'{n}: invalid {field}')
@@ -303,6 +306,9 @@ Reported altitude can be barometric. Flight phases are estimates. Sensor averagi
             missing_position=len(rows)-len(located),gps_comparisons=sum(r.get('gps_distance_km') is not None for r in rows),gps_disagreements=sum('gps_disagreement' in r['data_quality'] for r in rows),
             sampled_seconds=sampled,coverage_pct=coverage,estimated_residual_seconds=lag,
             integrated_usv=next((r['cumulative_dose_usv'] for r in reversed(rows) if r['cumulative_dose_usv'] is not None),None) if not mixed and all(r['dose_rate_raw'] is None or r['dose_rate_usvh'] is not None for r in rows) else None)
+        temps=[r['temperature_raw'] for r in rows if r['temperature_raw'] is not None]
+        s.update(temperature_samples=len(temps),temperature_min=min(temps,default=None),
+                 temperature_median=statistics.median(temps) if temps else None,temperature_max=max(temps,default=None))
         summary.append(s)
         allrows.extend(rows)
         save(P/'Individual Flights'/f'{fid}.csv',rows,FIELDS)
@@ -323,7 +329,7 @@ Reported altitude can be barometric. Flight phases are estimates. Sensor averagi
             detail=[item.replace('Median raw dose rate','Median µSv/h').replace('Median raw count rate','Median cps').replace('Integrated sampled dose unavailable without confirmed units.','Choose a device for dose integration.') for item in detail]
         (notes/f'{fid}.md').write_text('\n'.join(detail+['',method,'[[Flight Radiation Analysis]]']))
         charts.append(dict(s=s,path=[[pts[t][1],pts[t][0],pts[t][2],t-ts[0]] for t in ts],
-            data=[[r.get(k) for k in 'longitude latitude altitude_ft elapsed_seconds dose_rate_raw count_rate_raw flight_phase cumulative_dose_usv timestamp_utc dose_rate_usvh count_rate_cps device device_altitude_m'.split()] for r in displayed]))
+            data=[[r.get(k) for k in 'longitude latitude altitude_ft elapsed_seconds dose_rate_raw count_rate_raw flight_phase cumulative_dose_usv timestamp_utc dose_rate_usvh count_rate_cps device device_altitude_m temperature_raw'.split()] for r in displayed]))
     save(P/'Altitude-Bands.csv',list(height_bands(allrows)),'flight_id lower_ft upper_exclusive_ft devices device_seconds readings mean_dose_rate_usvh n_dose_rate_usvh mean_count_rate_cps n_count_rate_cps'.split())
     save(P/'Combined-Flights.csv',allrows,FIELDS)
     save(P/'Flight-Summary.csv',summary)

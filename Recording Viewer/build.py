@@ -18,7 +18,7 @@ def flight_tracks():
                 point={'date':datetime.fromisoformat(row['timestamp_utc'].replace('Z','+00:00')).timestamp()}
                 for raw,out in [('latitude','lat'),('longitude','lon'),('dose_rate_raw','doseRate'),
                                 ('count_rate_raw','countRate'),('altitude_ft','altitude_ft'),
-                                ('device_altitude_m','device_altitude_m')]:
+                                ('device_altitude_m','device_altitude_m'),('temperature_raw','temp')]:
                     point[out]=float(row[raw]) if row[raw] else None
                 groups.setdefault(key,[]).append(point)
     for (fid,name,dev),markers in groups.items():

@@ -38,7 +38,7 @@ For software or documentation, edit the source files, add tests where relevant a
 | File | What to include |
 | --- | --- |
 | `knowledge/telemetry/26.01.01-XX123.csv` | Ordered aircraft fixes with UTC, aircraft coordinates, altitude, speed and direction |
-| `knowledge/tracks/26.01.01-XX123.rctrk` | Flight ID as title, one detector model and only in-window markers with `date`, `doseRate` and `countRate` |
+| `knowledge/tracks/26.01.01-XX123.rctrk` | Flight ID as title, one detector model and only in-window markers with `date`, `doseRate` and `countRate`. Include numeric `temp` only when recorded. |
 | [knowledge/flights.json](knowledge/flights.json) | A new entry with the route, flight number, filenames, model, marker count and first and last telemetry times |
 | [knowledge/devices.json](knowledge/devices.json) | The flight ID under the correct [registered device](#register-a-device) |
 

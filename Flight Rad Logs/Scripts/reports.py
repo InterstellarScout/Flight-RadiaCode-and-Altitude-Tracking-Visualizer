@@ -35,6 +35,15 @@ def generate(folder,summary,inventory,results,method):
             if group:phase_rows.append([phase.title(),f'{len(group):,}',*[median_text(group,k) for k in ('dose_rate_raw','count_rate_raw')]])
         if phase_rows:
             body+=table('Located readings by flight phase',['Phase','Readings','Median dose rate · raw','Median count rate · raw'],phase_rows)
+        if s['temperature_samples']:
+            thermal=[]
+            for phase in ['ground','ascent','cruise','descent','unknown']:
+                group=[r for r in rows if r.get('flight_phase')==phase and r.get('temperature_raw') is not None]
+                if group:
+                    values=[r['temperature_raw'] for r in group]
+                    thermal.append([phase.title(),f'{len(values):,}',f'{min(values):.2f}',median_text(group,'temperature_raw'),f'{max(values):.2f}'])
+            body+='<div class="temperature-only">'+table('Temperature by flight phase · raw',['Phase','Samples','Minimum','Median','Maximum'],thermal)
+            body+=f'<p>Sensor and units unverified. <a href="../../Visualizations/Dashboard.html#tempTime/{name}">Explore temperature over time</a></p></div>'
         lag=s['estimated_residual_seconds']
         dose=s['integrated_usv']
         body+='<article class="panel"><h2>Data quality</h2>'
@@ -49,6 +58,9 @@ def generate(folder,summary,inventory,results,method):
         body+='</article>'
         write(folder/'Individual Flight Reports'/(fid+'.html'),fid+' · '+s['route'],s['start_utc'].replace('T',' ')+' to '+s['end_utc'].replace('T',' ')+' · UTC',actions,body+methods)
     overview+=table('Flight coverage',['Flight report','Route','Readings','Located','Gaps','Sampled time'],flight_rows)
+    temperatures=[[e(s['flight_id']),e(s['route']),f'{s["temperature_samples"]:,}',*[f'{s[k]:.2f}' for k in ('temperature_min','temperature_median','temperature_max')]] for s in summary if s['temperature_samples']]
+    if temperatures:
+        overview+='<div class="temperature-only">'+table('Temperature · raw, units unverified',['Flight','Route','Samples','Minimum','Median','Maximum'],temperatures)+'</div>'
     audit=[[e(i['source']),e(i['device']),e(i['decision'].replace('_',' ').capitalize()),e(i['overlaps'] or 'None'),f'{i["used"]:,}',f'{i["markers"]:,}'] for i in inventory]
     overview+=table('Recording matches',['Recording','Device','Decision','UTC overlap (readings)','Used','Total'],audit)
     actions='<a href="../Visualizations/Altitude-vs-Radiation.html">Compare altitude</a><a href="../Processed/Flight-Summary.csv" download>Summary CSV</a><a href="../Processed/Altitude-Bands.csv" download>Altitude bands CSV</a>'

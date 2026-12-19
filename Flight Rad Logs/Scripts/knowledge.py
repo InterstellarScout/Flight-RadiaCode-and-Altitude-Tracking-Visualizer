@@ -21,10 +21,11 @@ def publish(out,summary,rows):
     for s in summary:
         fid=s['flight_id']
         catalog.append(f'<tr><td><a href="Individual%20Flight%20Reports/{quote(fid,safe="")}.html">{escape(fid)}</a></td><td>{escape(s["route"])}</td><td>{escape(s["devices"] or "—")}</td><td>{s["max_altitude_ft"]:,.0f} ft</td><td>{s["located"]:,}</td></tr>')
+    temperature_link='<a class="temperature-only" href="../Visualizations/Dashboard.html#tempAlt/all">Compare temperature by altitude</a>' if any(s['temperature_samples'] for s in summary) else ''
     body=f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Common Knowledge</title><!-- SUITE --><main>
 <div class="pagehead"><div><h1>Common Knowledge</h1><p>Aircraft height and detector measurements across flights</p></div>
-<div class="actions"><a href="../Visualizations/Altitude-vs-Radiation.html">Compare flights</a><a href="../Processed/Altitude-Bands.csv" download>1,000 ft bands CSV</a><a href="../Processed/Combined-Flights.csv" download>All readings CSV</a></div></div>
+<div class="actions"><a href="../Visualizations/Altitude-vs-Radiation.html">Compare flights</a>{temperature_link}<a href="../Processed/Altitude-Bands.csv" download>1,000 ft bands CSV</a><a href="../Processed/Combined-Flights.csv" download>All readings CSV</a></div></div>
 <article class="panel"><h2>Where we have readings</h2><p>Each row starts at the lower altitude and stops just below the upper one. Marker counts reflect sampling frequency as well as time spent at altitude. Gaps without an aircraft height are excluded.</p>
 <div class="scroll"><table><thead><tr><th>Aircraft altitude</th><th>Flights</th><th>Devices</th><th>Readings</th></tr></thead><tbody>{table}</tbody></table></div></article>
 <article class="panel"><h2>Flight catalog</h2><div class="scroll"><table><thead><tr><th>Flight</th><th>Route</th><th>Devices</th><th>Peak altitude</th><th>Located</th></tr></thead><tbody>{''.join(catalog)}</tbody></table></div></article>

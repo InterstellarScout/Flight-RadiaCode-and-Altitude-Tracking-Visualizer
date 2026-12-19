@@ -52,8 +52,8 @@ def validate(base=BASE):
         require(set(data)=={'title','devices','markers'} and data['title']==fid and data['devices']==[item['device']],'Unapproved metadata')
         require(len(data['markers'])==item['readings']>0,'Recording count mismatch')
         for m in data['markers']:
-            require(set(m)=={'date','countRate','doseRate'},'Unexpected marker metadata')
-            require(all(number(v) and v>=0 for v in m.values()),'Invalid reading')
+            require(set(m)-{'temp'}=={'date','countRate','doseRate'},'Unexpected marker metadata')
+            require(all(number(v) and (k=='temp' or v>=0) for k,v in m.items()),'Invalid reading')
             require(times[0]<=m['date']<=times[-1],'Out-of-window point')
     catalog_devices(base,index)
     actual={p.relative_to(base).as_posix() for p in base.rglob('*') if p.is_file() and p.name!='.DS_Store'}
