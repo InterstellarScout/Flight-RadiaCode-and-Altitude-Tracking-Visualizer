@@ -33,3 +33,19 @@ class PrivacyTests(unittest.TestCase):
                         dict(second,flights=['C']),dict(second,flights=[])]:
                 with self.assertRaises(ValueError):check([first,bad])
             with self.assertRaises(ValueError):check([first])
+
+    def test_optional_temperature(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)/'data'
+            shutil.copytree(BASE,base)
+            path=next((base/'tracks').glob('*.rctrk'))
+            track=json.loads(path.read_text())
+            marker=track['markers'][0]
+            for value in [0,-2.5]:
+                marker['temp']=value
+                path.write_text(json.dumps(track))
+                validate(base)
+            for value in [True,'private',float('nan'),float('inf'),None]:
+                marker['temp']=value
+                path.write_text(json.dumps(track))
+                with self.assertRaises(ValueError):validate(base)

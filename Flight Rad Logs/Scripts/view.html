@@ -33,13 +33,16 @@ canvas{width:100%;height:clamp(330px,46vh,580px);display:block}
 #legend button{font-size:13px;padding:7px 10px}
 </style>
 <!-- SUITE -->
-<main><h1>Flight dashboard</h1><nav id="tabs" aria-label="Visualizations"></nav><div id="stats"></div><section>
+<main><div class="pagehead"><h1>Flight dashboard</h1><label class="chart-filter">Graph category<select id="category"></select></label></div><nav id="tabs" aria-label="Visualizations"></nav><div id="stats"></div><section>
 <div class="heading"><h2 id="title"></h2><div class="controls">
 <label id="picker">Flight<select id="flight"></select></label>
 <label id="measure">Measurement<select id="metric"><option value="4">Dose rate · raw</option><option value="5">Count rate · raw</option><option value="9">Dose rate · µSv/h</option><option value="10">Count rate · cps</option></select></label>
 <label id="turn">Rotation<input id="angle" type="range" min="-180" max="180" value="22"></label></div></div>
 <div id="routeActions" hidden><button id="prevTrip">‹ Previous</button><button id="nextTrip">Next ›</button><button id="allTrips">All flights</button><a id="homeTrip" href="../main.html">Home</a></div>
 <div id="info"></div><div id="list"></div><div id="legend"></div><div id="mapTools" hidden><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="fitRoute">Fit route</button><span>Pinch or scroll to zoom · Drag to pan</span><a href="../Scripts/Map-License.txt">Map data · Folium</a></div><canvas id="plot"></canvas><div id="airportChoices"></div><div id="tip"></div><div id="desc"></div></section>
+<section id="tempTracking" class="temperature-only" hidden><h2>Temperature tracking</h2>
+<p>Raw readings within the flight window. Sensor and units are unverified. Select a flight to explore its timeline.</p>
+<div class="scroll"><table><thead><tr><th>Flight</th><th>Route</th><th>Samples</th><th>Minimum</th><th>Median</th><th>Maximum</th></tr></thead><tbody id="tempRows"></tbody></table></div></section>
 <footer>Raw units can differ between recordings. Confirm the export scales before comparing magnitudes. Detector readings do not represent total cosmic radiation exposure.</footer></main>
 <script>
 /* ROUTE_MAP */
@@ -49,6 +52,37 @@ const $=id=>document.getElementById(id);
 const [flight,metric,angle,info,list,plot,tip,desc,legend]=['flight','metric','angle','info','list','plot','tip','desc','legend'].map($);
 const ctx=plot.getContext('2d'),fmt=x=>Number(x.toFixed(3)).toLocaleString('en-US');
 const views={compare:'Overview',map:'Route map',heat:'Heatmap',three:'3D path',profile:'Altitude profile',alt:'Altitude vs. radiation',time:'Rate over time',box:'Altitude bands',lat:'Latitude',phase:'Ascent vs. descent',dose:'Cumulative dose'};
+const tempModes={tempTime:'time',tempAlt:'alt',tempRate:'tempRate'};
+const categories={all:['All graphs',[]],summary:['Overview',['compare']],routes:['Maps & paths',['map','heat','three']],height:['Altitude',['profile','alt','box','phase']],radiation:['Radiation',['time','lat','dose']]};
+if(showTemperature){
+ Object.assign(views,{tempTime:'Temperature over time',tempAlt:'Altitude vs. temperature',tempRate:'Temperature vs. radiation'});
+ categories.temperature=['Temperature',Object.keys(tempModes)]
+}
+const category=$('category');
+for(const [key,[label]] of Object.entries(categories))category.add(new Option(label,key));
+category.value='all';
+category.onchange=()=>{
+ const keys=categories[category.value][1];
+ navigate(!keys.length||keys.includes(active)?active:keys[0])
+};
+const isAltitude=key=>key==='alt'||key==='tempAlt';
+const hasTemps=f=>f.s.temperature_samples>0;
+const temperatureLabel='Temperature · raw';
+if(showTemperature){
+ for(const [i,{s}] of flights.entries()){
+  const row=document.createElement('tr');
+  for(const value of [s.flight_id,s.route,s.temperature_samples?fmt(s.temperature_samples):'Not recorded',...[s.temperature_min,s.temperature_median,s.temperature_max].map(v=>v==null?'—':fmt(v))]){
+   const cell=document.createElement('td');
+   if(value===s.flight_id&&s.temperature_samples){
+    const btn=document.createElement('button');btn.textContent=value;
+    btn.onclick=()=>{selected=i;category.value='temperature';navigate('tempTime');$('category').scrollIntoView({block:'center'})};cell.append(btn)
+   }else cell.textContent=value;
+   row.append(cell)
+  }
+  $('tempRows').append(row)
+ }
+ if(flights.some(hasTemps))metric.add(new Option(temperatureLabel,'13'))
+}
 const darkPalette=['#51e3c3','#ffb25c','#c29bff','#62baff','#ff7eac','#c2de65'];
 const measured=flights.filter(f=>f.data.length),sum=k=>flights.reduce((v,f)=>v+f.s[k],0);
 const best=flights.reduce((a,b)=>a.data.length>b.data.length?a:b);
@@ -59,16 +93,28 @@ for(const opt of metric.options)if(+opt.value>5)opt.disabled=!flights.some(f=>f.
 for(const [key,name] of Object.entries(views)){
  const button=document.createElement('button');button.textContent=name;button.dataset.view=key;button.onclick=()=>navigate(key);$('tabs').append(button)}
 function navigate(key){
+ if(!Object.hasOwn(views,key))key='compare';
  active=key;
- for(const btn of $('tabs').children)btn.setAttribute('aria-pressed',btn.dataset.view===key);
+ let keys=categories[category.value][1];
+ if(keys.length&&!keys.includes(key)){category.value='all';keys=[]}
+ for(const btn of $('tabs').children){
+  btn.hidden=keys.length>0&&!keys.includes(btn.dataset.view);
+  btn.setAttribute('aria-pressed',btn.dataset.view===key)
+ }
+ const temperature=Object.hasOwn(tempModes,key);
+ const allowTemp=['map','heat','three','phase','box','lat'].includes(key);
+ for(const option of metric.options)if(option.value==='13')option.hidden=!allowTemp;
+ if(!allowTemp&&metric.value==='13')metric.value='4';
+ $('tempTracking').hidden=!showTemperature||key!=='compare';
  $('title').textContent=key==='compare'?'Flight coverage':views[key];
  const telemetry=['map','three','profile','compare'].includes(key);
  $('picker').hidden=key==='compare';$('measure').hidden=['compare','profile','dose'].includes(key);$('turn').hidden=key!=='three';
  flight.replaceChildren();
- if(key==='alt'||key==='map')flight.add(new Option('All flights','all'));
- flights.forEach(({s},i)=>{if(telemetry||s.readings)flight.add(new Option(s.flight_id+'  ·  '+s.route,i))});
- flight.value=key==='alt'?altSelection:key==='map'?mapChoice:String(selected);
- if(flight.selectedIndex<0&&flight.options.length)flight.value=String(flights.indexOf(best));
+ if(isAltitude(key)||key==='map')flight.add(new Option('All flights','all'));
+ flights.forEach(({s},i)=>{if(temperature?!hasTemps(flights[i]):!(telemetry||s.readings))return;flight.add(new Option(s.flight_id+'  ·  '+s.route,i))});
+ flight.value=isAltitude(key)?altSelection:key==='map'?mapChoice:String(selected);
+ if(flight.selectedIndex<0&&flight.options.length)flight.value=temperature?flight.options[0].value:String(flights.indexOf(best));
+ if(temperature&&flight.value!=='all'&&flight.options.length)selected=+flight.value;
  draw()
 }
 const usMap=routeMap(plot,draw);
@@ -155,13 +201,17 @@ function mapTarget(e){
 
 function draw(){
  usMap.show(active==="map"||active==="heat");
- const m=active,all=m==='alt'&&flight.value==='all',f=all?best:flights[+flight.value]||best,s=f.s,k=m==='dose'?7:+metric.value,geo=['map','heat','three'].includes(m),three=m==='three',compare=m==='compare',profile=m==='profile';
+ const dedicated=Object.hasOwn(tempModes,active),m=dedicated?tempModes[active]:active;
+ const all=m==='alt'&&flight.value==='all',f=all?best:flights[+flight.value]||best,s=f.s,k=dedicated&&m!=='tempRate'?13:m==='dose'?7:+metric.value,geo=['map','heat','three'].includes(m),three=m==='three',compare=m==='compare',profile=m==='profile';
  const everyRoute=m==='map'&&flight.value==='all';
  $('routeActions').hidden=m!=='map';
  $('allTrips').disabled=everyRoute;
- $('measure').hidden=everyRoute||['compare','profile','dose'].includes(m);
- $('homeTrip').href='../main.html'+(typeof setColors==='function'?'?theme='+(light?'light':'dark'):'')+(everyRoute?'':'#'+encodeURIComponent(s.flight_id));
+ $('measure').hidden=(dedicated&&m!=='tempRate')||everyRoute||['compare','profile','dose'].includes(m);
+ $('homeTrip').href='../main.html'+preferences()+(everyRoute?'':'#'+encodeURIComponent(s.flight_id));
  $('airportChoices').replaceChildren();plot.hidden=compare;list.replaceChildren();legend.replaceChildren();tip.textContent='';desc.textContent='';hits=[];
+ if(dedicated&&!flights.some(hasTemps)){
+  plot.hidden=true;info.textContent='No temperature recordings for this device selection.';return
+ }
  if(compare){
  info.textContent='Select a flight to explore its route or altitude profile.';
  flights.forEach(({s},i)=>{
@@ -178,7 +228,7 @@ function draw(){
  if(everyRoute){routesOverview(w,h,palette);return}
  const owners=new Map();
  let data=profile?f.path:(all?measured:[f]).flatMap(group=>{
- const rows=group.data.filter(r=>r[k]!=null&&(['time','dose'].includes(m)||r[0]!=null)&&(m!=='phase'||['ascent','descent'].includes(r[6])));
+ const rows=group.data.filter(r=>r[k]!=null&&(m==='tempRate'?r[13]!=null:['time','dose'].includes(m)||r[0]!=null)&&(m!=='phase'||['ascent','descent'].includes(r[6])));
  if(all&&rows.length){
  const color=palette[measured.indexOf(group)%palette.length],name=group.s.flight_id;
  const item=document.createElement('span');item.style.borderColor=color;item.textContent=name+' · '+fmt(rows.length);legend.append(item);
@@ -186,16 +236,21 @@ function draw(){
  return rows});
  if(all)info.textContent='All flights · '+legend.children.length+' of '+flights.length+' flights with usable readings · '+fmt(data.length)+' points';
  if(!data.length&&!geo){
- plot.hidden=true;desc.textContent=m==='dose'?'Cumulative dose requires verified dose-rate units. The current exports have no confirmed conversion. Choose Rate over time to inspect the original measurements.':k>=7?'No confirmed conversion for this measurement. Configure the recording units in Scripts/config.yaml to enable this view.':'No matching radiation measurements for this view.';return}
- let unit=profile?'Altitude · ft':m==='dose'?'Sampled dose · µSv':metric.selectedOptions[0].text;
+ plot.hidden=true;desc.textContent=k===13?'No temperature samples for this selection.':m==='tempRate'?'No paired values for this measurement. Try a different rate or device.':m==='dose'?'Cumulative dose requires verified dose-rate units. The current exports have no confirmed conversion. Choose Rate over time to inspect the original measurements.':k>=7?'No confirmed conversion for this measurement. Configure the recording units in Scripts/config.yaml to enable this view.':'No matching radiation measurements for this view.';return}
+ let unit=k===13?temperatureLabel:profile?'Altitude · ft':m==='dose'?'Sampled dose · µSv':metric.selectedOptions[0].text;
  const rot=angle.value*Math.PI/180,mid=f.path[Math.floor(f.path.length/2)];
  function xy(r){
  if(three){let a=(r[0]-mid[0])*Math.cos(mid[1]*Math.PI/180),b=r[1]-mid[1];return [a*Math.cos(rot)-b*Math.sin(rot),.35*(a*Math.sin(rot)+b*Math.cos(rot))+r[2]/5000]}
  if(geo)return r;
  if(profile)return [r[3]/60,r[2]];
+ if(m==='tempRate')return [r[13],r[k]];
  return [m==='lat'?r[1]:m==='time'||m==='dose'?r[3]/60:m==='box'?Math.floor(r[2]/5000)*5+2.5:r[2]/1000,r[k]]}
  let coords=(geo?f.path:data).map(xy),xs=coords.map(r=>r[0]),ys=coords.map(r=>r[1]),rates=profile?ys:data.map(r=>r[k]);
  let lo=Math.min(...xs),hi=Math.max(...xs),bottom=geo?Math.min(...ys):0,top=Math.max(...ys),min=Math.min(...rates),max=Math.max(...rates);
+ if(k===13&&!geo){
+  bottom=Math.min(...ys);const pad=(top-bottom||1)*.07;bottom-=pad;top+=pad
+ }
+ if(m==='tempRate'&&lo===hi){lo-=.5;hi+=.5}
  if(m==='box'){lo=0;hi=Math.ceil(hi/5)*5}
  const L=62,T=40,W=w-L-(m==="alt"?36:24),H=h-T-58;
  const base=geo&&!three?usMap.paint(ctx,w,h,f.path,s.route,light):null;
@@ -209,7 +264,7 @@ function draw(){
  const x=m==='alt'?X(feet/1000):L+v*W,y=T+H-v*H;line(L,y,L+W,y,(light?'#c8dbe3':'#2a4052'));line(x,T,x,T+H,(light?'#dae7ee':'#233849'));
  if(!three){label(+((bottom+v*(top-bottom)).toFixed(geo?1:3)),L-7,y+4,'right');label(m==='alt'?feet+' ft':+value.toFixed(1),x,T+H+21)}}
  label(three?'Projected altitude · vertically exaggerated':geo?'Latitude °':unit,L,19,'left');
- label(three?'Rotate with the slider':geo?'Longitude °':m==='lat'?'Latitude °':profile||m==='time'||m==='dose'?'Elapsed minutes':m==='alt'?'Altitude':'Altitude · thousand ft',L+W/2,h-8);
+ label(three?'Rotate with the slider':geo?'Longitude °':m==='tempRate'?temperatureLabel:m==='lat'?'Latitude °':profile||m==='time'||m==='dose'?'Elapsed minutes':m==='alt'?'Altitude':'Altitude · thousand ft',L+W/2,h-8);
  }
  const color=v=>'hsl('+(200-183*(v-min)/(max-min||1))+',88%,62%)';
  if(geo){
@@ -231,7 +286,7 @@ function draw(){
  else{let [a,b]=key.split(',').map(Number),v=g.reduce((a,b)=>a+b,0)/g.length,x=X(a/4+.125),y=Y(b/4+.125);ctx.fillStyle=color(v);ctx.fillRect(x-4,y-4,8,8);hits.push([x,y,'Cell mean '+fmt(v)+' · n = '+g.length])}}
  }else{
  ctx.globalAlpha=geo?.85:.48;
- for(let r of data){let [a,b]=xy(r),x=X(a),y=Y(b);ctx.fillStyle=all?owners.get(r).color:geo?color(r[k]):m==='phase'&&r[6]==='descent'?(light?'#b94a00':'#ff9d55'):(light?'#007868':'#49ddc4');ctx.beginPath();ctx.arc(x,y,geo?2.6:2,0,Math.PI*2);ctx.fill();hits.push([x,y,(all?owners.get(r).name+' · ':'')+r[11]+' · '+r[8]+' · '+fmt(r[k])+' · '+(r[2]==null?'position unavailable':(m==='alt'?Math.round(r[2]):fmt(r[2]))+' ft · '+r[6]),all?owners.get(r).index:null])}ctx.globalAlpha=1}
+ for(let r of data){let [a,b]=xy(r),x=X(a),y=Y(b);ctx.fillStyle=all?owners.get(r).color:geo?color(r[k]):m==='phase'&&r[6]==='descent'?(light?'#b94a00':'#ff9d55'):(light?'#007868':'#49ddc4');ctx.beginPath();ctx.arc(x,y,geo?2.6:2,0,Math.PI*2);ctx.fill();hits.push([x,y,(all?owners.get(r).name+' · ':'')+r[11]+' · '+r[8]+' · '+fmt(r[k])+(k===13?' raw temperature':showTemperature&&r[13]!=null?' · Temp '+fmt(r[13])+' raw':'')+' · '+(r[2]==null?'position unavailable':(m==='alt'?Math.round(r[2]):fmt(r[2]))+' ft · '+r[6]),all?owners.get(r).index:null])}ctx.globalAlpha=1}
  if(base){
   base.endpoints();
   if(data.length){
@@ -241,6 +296,12 @@ function draw(){
   }
  }
  tip.textContent=all?'Select a dot to show its flight. Choose All flights to return.':hits.length?'Hover over a mark to inspect it.':'Telemetry only for this selection.';
+ if(k===13||m==='tempRate'){
+  const count=data.length;
+  info.textContent=(all?'All flights · '+legend.children.length+' with temperature':s.flight_id+' · '+s.route)+' · '+fmt(count)+' paired samples';
+  desc.textContent=(count?(geo?'Color shows recorded temperature'+(m==='heat'?' averaged in 0.25° cells.':'.'):m==='phase'?'Teal shows ascent. Orange shows descent.':m==='box'?'Boxes show the middle 50% of samples by altitude.':m==='tempRate'?'Each point pairs temperature with the selected radiation measurement.':'Each point is one recorded sample.'):'No temperature samples for this selection.')+' Sensor and units are unverified. Missing values are omitted.';
+  return
+ }
  desc.textContent=all?(k<9?'Raw export scales are unverified. Compare patterns within each flight only. ':'')+'Only readings with supported aircraft positions are plotted.':geo&&!data.length?'Aircraft route only. No radiation values available for this selection.':geo?'Gray shows supported telemetry. Color shows '+unit+(m==='heat'?' averaged in 0.25° cells.':' at located readings.') :m==='phase'?'Teal shows ascent. Orange shows descent.':m==='box'?'Boxes show the middle 50% by marker, with median lines and minimum to maximum whiskers.':'Each point represents one recorded marker.';
 }
 function closestMark(e,radius){
@@ -258,7 +319,7 @@ plot.onmousemove=e=>{
   plot.style.cursor=target?'pointer':'grab';
   tip.textContent=target?.name||'Select a route, flight or airport.';return
  }
- const selectable=active==='alt'&&flight.value==='all';
+ const selectable=isAltitude(active)&&flight.value==='all';
  const mark=closestMark(e,selectable?6:20);
  if(selectable)plot.style.cursor=mark?'pointer':'default';
  tip.textContent=mark?mark[2]:selectable?'Select a dot to show its flight. Choose All flights to return.':'Hover over a mark to inspect it.'
@@ -277,17 +338,17 @@ plot.onclick=e=>{
   const dismiss=document.createElement('button');dismiss.textContent='Close';dismiss.onclick=()=>choices.replaceChildren();choices.append(dismiss);
   return
  }
- if(active!=='alt'||flight.value!=='all')return;
+ if(!isAltitude(active)||flight.value!=='all')return;
  const mark=closestMark(e,6);
  if(mark?.[3]==null)return;
  flight.value=String(mark[3]);flight.onchange()
 };
-flight.onchange=()=>{if(active==='map'){selectMap(flight.value);return}if(active==='alt')altSelection=flight.value;if(flight.value!=='all')selected=+flight.value;draw()};
+flight.onchange=()=>{if(active==='map'){selectMap(flight.value);return}if(isAltitude(active))altSelection=flight.value;if(flight.value!=='all')selected=+flight.value;draw()};
 metric.onchange=draw;angle.oninput=draw;window.onresize=draw;
 function followLink(){
  const [view,id]=(window.location?.hash||'').slice(1).split('/');
  const i=flights.findIndex(f=>encodeURIComponent(f.s.flight_id)===id);
- if(view==='alt'&&id==='all'){altSelection='all';navigate('alt')}
+ if(isAltitude(view)&&id==='all'){altSelection='all';navigate(view)}
  else if(view==='map'&&id==='all'){mapChoice='all';navigate('map')}
  else if(i>=0&&Object.hasOwn(views,view)){selected=i;mapChoice=String(i);altSelection=String(i);navigate(view)}
  else navigate(active)

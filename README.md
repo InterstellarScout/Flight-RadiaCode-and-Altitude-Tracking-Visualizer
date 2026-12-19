@@ -24,6 +24,14 @@ Open `Flight Rad Logs/main.html` in a browser. On macOS, use `open "Flight Rad L
 * **Knowledge** lists the flights, reported heights and sample counts by altitude. Download the 1,000 ft bands for analysis.
 * **Recordings** shows detector series with linked positions, a measurement inspector, and CSV export. The shared collection uses aircraft positions. Time-series points without coordinates stay visible.
 
+## Temperature views
+
+Use **Show temperature** at the bottom of Home to hide or show temperature throughout the visualizer. It starts on. Move the time slider to inspect temperature, altitude and radiation together. This display preference leaves the exported measurements intact.
+
+In **Dashboard → Overview**, the temperature tracking table shows sample counts, minimums, medians and maximums. Select a flight in the table or choose **Graph category → Temperature** for temperature over time, altitude vs. temperature, and temperature vs. radiation. In the altitude comparison, select a point to isolate its flight. You can also select temperature as the measurement on a single route, heatmap, 3D path, latitude chart, altitude bands and ascent/descent chart.
+
+The supplied WN819 and WN4431 tracks contain 9,133 in-window temperature samples. The other four flights have no temperature field. Values are raw. The sensor location and units are unverified, so these readings cannot establish cabin or outside air temperature.
+
 ## RadiaCode compatibility
 
 Import JSON `.rctrk` exports from RadiaCode devices. The importer recognizes 101, 102, 103, 103G and 110 model labels, including common `RC-` variants. The included flights use a 103. Other labels were tested with synthetic metadata. Compatibility depends on the [export format](docs/setup.md#add-a-radiacode-flight). Live Bluetooth and USB acquisition are outside this workflow.

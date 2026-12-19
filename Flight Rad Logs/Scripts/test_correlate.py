@@ -8,6 +8,14 @@ class CorrelationTest(unittest.TestCase):
         self.assertEqual((r['altitude_ft'],r['heading_deg'],r['longitude']),(30500,0,-180))
         self.assertTrue(r['telemetry_interpolated'])
         self.assertEqual(r['vertical_speed_fpm'],6000)
+    def test_temperature_is_optional_and_never_interpolated(self):
+        events=[(t,'demo',i,dict(date=t,doseRate=1,countRate=2,**extra))
+                for i,(t,extra) in enumerate([(0,{'temp':0}),(5,{}),(40,{'temp':-3.5})])]
+        config=dict(max_telemetry_gap=120,max_radiation_gap=10,dose_to_usvh={},count_to_cps={})
+        rows=correlate('demo',self.track,events,config)
+        self.assertEqual([r['temperature_raw'] for r in rows],[0,None,-3.5])
+        self.assertNotIn('latitude',rows[-1])
+
     def test_gap(self):
         self.assertNotIn('latitude',position(self.track,11,120))
         self.assertEqual(position(self.track,200,120)['altitude_ft'],32000)

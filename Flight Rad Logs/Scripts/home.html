@@ -45,7 +45,12 @@ body.light{color-scheme:light;--bg:#edf3f6;--panel:#fff;--line:#cedde6;--muted:#
 <canvas id="plot" aria-label="Altitude and measured radiation over time"></canvas>
 <div id="detail"></div><input type="range" id="scrub" min="0" step="1" aria-label="Inspect sample">
 <div class="row"><small>Move across the chart or use the slider to inspect a reading. Breaks indicate missing data.</small><a id="scatter">Altitude vs. radiation ↗</a></div></article>
-<footer><p id="note"></p><button id="bottomTheme" type="button">Switch theme</button></footer></main>
+<article class="temperature-only" id="temperaturePanel">
+<div class="row"><h2>Temperature over time</h2><a id="tempLink">Explore temperature ↗</a></div>
+<p id="tempSummary"></p><canvas id="tempPlot" aria-label="Recorded temperature against UTC, unverified units"></canvas>
+<div class="row"><small id="tempReading"></small><small>Raw export · sensor and units unverified</small></div>
+</article>
+<footer class="row"><p id="note"></p><label class="temperature-toggle"><input id="showTemperature" type="checkbox" checked>Show temperature</label><button id="bottomTheme" type="button">Switch theme</button></footer></main>
 <script>
 /* ROUTE_MAP */
 const trips=HOME_FLIGHTS;
@@ -76,6 +81,11 @@ $('explore').href=link('map');$('scatter').href=link('alt');
 $('report').href='Reports/Individual%20Flight%20Reports/'+id+'.html';$('csv').href='Processed/Individual%20Flights/'+id+'.csv';
 $('position').textContent=fmt(s.telemetry_rows)+' aircraft fixes';
 $('note').textContent='The flight ID uses the departure date. Times are UTC and include taxi. Sampling coverage counts detector intervals up to MAX_RAD seconds. Raw rates have unverified units and cannot establish total radiation exposure.';
+$('tempLink').href=link('tempTime');
+$('tempPlot').hidden=$('tempLink').hidden=!s.temperature_samples;
+$('tempSummary').textContent=s.temperature_samples?
+ fmt(s.temperature_samples)+' samples · Min '+fmt(s.temperature_min)+' · Median '+fmt(s.temperature_median)+' · Max '+fmt(s.temperature_max):
+ 'Not recorded on this flight.';
 samples=data.length?data:path;
 range.max=samples.length-1;
 let chosen=0;
@@ -99,6 +109,13 @@ $('older').onclick=()=>chooseFlight(current+1);
 $('newer').onclick=()=>chooseFlight(current-1);
 window.onhashchange=fromAddress;
 /* THEME */
+$('showTemperature').checked=showTemperature;
+$('showTemperature').onchange=()=>{
+ showTemperature=$('showTemperature').checked;
+ try{localStorage.setItem('flight-temperature',showTemperature?'1':'0')}catch{}
+ try{history.replaceState(null,'',preferences()+window.location.hash)}catch{}
+ setColors();draw()
+};
 let mint,gold,muted,ink;
 function applyTheme(){
  document.body.classList.toggle('light',light);
@@ -128,8 +145,27 @@ function surface(id){
  return {g,w,h,line,dot,text}
 }
 const usMap=routeMap($('route'),draw);
+function drawTemperature(r){
+ $('tempReading').textContent=s.temperature_samples?clock(r[3])+' UTC · '+(r[13]==null?'No sample':fmt(r[13])):'';
+ if(!s.temperature_samples)return;
+ const {w,h,line,text,dot,g}=surface('tempPlot'),lo=s.temperature_min,hi=s.temperature_max;
+ const X=t=>54+(w-72)*t/elapsed,Y=v=>hi===lo?h/2:18+(hi-v)/(hi-lo)*(h-52);
+ const inkTemp=light?'#a13357':'#ff94b0';
+ for(let j=0;j<=2;j++){
+  const v=lo+(hi-lo)*j/2,y=Y(v);
+  line(54,y,w-18,y,light?'#c8dbe3':'#2a4254');text(fmt(v),48,y+4,muted,'right');
+  if(hi===lo)break
+ }
+ const ticks=w<500?3:6;
+ for(let j=0;j<=ticks;j++){const t=elapsed*j/ticks;text(clock(t).slice(0,5),X(t),h-10,muted,'center')}
+ g.globalAlpha=.72;
+ for(const p of data)if(p[13]!=null)dot(X(p[3]),Y(p[13]),1.6,inkTemp);
+ g.globalAlpha=1;line(X(r[3]),12,X(r[3]),h-29,ink);
+ if(r[13]!=null)dot(X(r[3]),Y(r[13]),4,ink)
+}
 function draw(){
  const r=samples[+range.value],k=+metric.value;
+ if(showTemperature)drawTemperature(r);
  $('detail').textContent=[clock(r[3])+' UTC',r[2]==null?'No position':fmt(r[2])+' ft',...(data.length?[r[6]||'Phase unknown','Dose rate '+fmt(r[4]),'Count rate '+fmt(r[5]),r[11],...(r[12]==null?[]:['GPS altitude '+fmt(r[12])+' m'])]:[])].join('   ·   ');
  {
  const {w,h,line,dot,g}=surface('route');
@@ -154,5 +190,5 @@ function inspect(e){
  let a=0,b=samples.length-1;while(a<b){const mid=(a+b)>>1;if(samples[mid][3]<target)a=mid+1;else b=mid}
  range.value=a&&target-samples[a-1][3]<samples[a][3]-target?a-1:a;draw()
 }
-$('plot').onpointermove=inspect;$('plot').onclick=inspect;range.oninput=draw;metric.onchange=refresh;window.onresize=draw;fromAddress();
+$('tempPlot').onpointermove=inspect;$('tempPlot').onclick=inspect;$('plot').onpointermove=inspect;$('plot').onclick=inspect;range.oninput=draw;metric.onchange=refresh;window.onresize=draw;fromAddress();
 </script></html>

@@ -64,7 +64,7 @@ def render(template,page,active,style):
         script+="""
 document.getElementById('deviceScope').onchange=function(){
  const fragment=typeof active==='string'?'#'+active+'/'+(flight.value==='all'?'all':encodeURIComponent(flights[selected].s.flight_id)):window.location.hash;
- window.location.href=this.value+'?theme='+(light?'light':'dark')+fragment
+ window.location.href=this.value+preferences()+fragment
 };
 """
     template=template.replace('<title>',"<title>Lazy Man’s Altitude Tracker · ",1)

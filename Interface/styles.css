@@ -58,3 +58,15 @@ tbody tr:hover{background:var(--control)}td a{font-weight:650}
 .device-choice select{max-width:215px}
 .device-choice select:disabled{cursor:not-allowed;opacity:.72}
 .scope-note{max-width:1320px;width:93%;margin:14px auto 0;color:var(--muted);font-size:14px}
+[hidden],body.hide-temperature .temperature-only{display:none!important}
+body .temperature-toggle{display:flex;align-items:center;gap:9px;color:var(--text);white-space:nowrap;cursor:pointer;font-weight:600}
+#showTemperature{width:18px;height:18px;margin:0;accent-color:var(--mint);cursor:pointer}
+body .chart-filter{display:flex;align-items:center;gap:10px}
+body.dashboard #tabs{margin:14px 0 20px}
+body.dashboard #tempTracking{margin-top:18px}
+#tempTracking p,#temperaturePanel p{font-size:13px;color:var(--muted);margin-top:8px}
+#tempTracking td:nth-child(n+3){font-variant-numeric:tabular-nums}
+#tempTracking button{color:var(--mint);white-space:nowrap;padding:6px 10px}
+body.home #tempPlot{height:176px;width:100%;display:block;cursor:crosshair}
+body.home footer{flex-wrap:wrap}
+body.home footer p{flex:1 1 440px}
