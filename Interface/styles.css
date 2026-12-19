@@ -70,3 +70,17 @@ body.dashboard #tempTracking{margin-top:18px}
 body.home #tempPlot{height:176px;width:100%;display:block;cursor:crosshair}
 body.home footer{flex-wrap:wrap}
 body.home footer p{flex:1 1 440px}
+body .plot-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 0;font-size:13px}
+body .plot-controls label{display:flex;align-items:center;gap:7px;cursor:pointer;color:var(--text)}
+body .plot-controls input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint);margin:0}
+body .plot-controls button,body .plot-controls select{padding:6px 10px;font-size:13px}
+body .plot-controls button:disabled{cursor:default;opacity:.5}
+body .plot-controls>span{flex:1 1 200px;color:var(--muted);overflow-wrap:anywhere}
+body .plot-controls label:first-child:has(:checked)::after{content:"";width:18px;border-top:3px solid #f5a5ff}
+body.light .plot-controls label:first-child:has(:checked)::after{border-color:#8a2681}
+
+.plot-controls summary{cursor:pointer;color:var(--mint)}
+.plot-controls details[open]{flex-basis:100%;padding:8px;background:var(--control);border-radius:8px}
+.plot-controls details label{margin-top:8px;flex-wrap:wrap}
+.plot-controls input[type=file]{width:auto;max-width:100%;display:inline-block;margin:0}
+.plot-controls small:empty{display:none}

@@ -1,5 +1,5 @@
 """Device adapters and interval arithmetic. Device names never derive from serials."""
-import json, math, re, statistics, zlib
+import hashlib, json, math, re, statistics, zlib
 from collections import defaultdict
 
 HEADER='session,sequence,kind,elapsed_ms,source_ms,detector_tick_10ms,gps_utc,values,crc32'
@@ -127,3 +127,9 @@ def height_bands(rows):
             rec['mean_'+key]=round(statistics.mean(values),6) if values else None
             rec['n_'+key]=len(values)
         yield rec
+
+
+def sample_id(row):
+    # The same observation has the same key in every generated page and device scope.
+    identity=[str(row[k]) for k in ('flight_id','device','source','marker_index','original_utc')]
+    return hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:24]

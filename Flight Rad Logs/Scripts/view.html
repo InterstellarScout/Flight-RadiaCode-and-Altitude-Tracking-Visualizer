@@ -39,7 +39,7 @@ canvas{width:100%;height:clamp(330px,46vh,580px);display:block}
 <label id="measure">Measurement<select id="metric"><option value="4">Dose rate · raw</option><option value="5">Count rate · raw</option><option value="9">Dose rate · µSv/h</option><option value="10">Count rate · cps</option></select></label>
 <label id="turn">Rotation<input id="angle" type="range" min="-180" max="180" value="22"></label></div></div>
 <div id="routeActions" hidden><button id="prevTrip">‹ Previous</button><button id="nextTrip">Next ›</button><button id="allTrips">All flights</button><a id="homeTrip" href="../main.html">Home</a></div>
-<div id="info"></div><div id="list"></div><div id="legend"></div><div id="mapTools" hidden><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="fitRoute">Fit route</button><span>Pinch or scroll to zoom · Drag to pan</span><a href="../Scripts/Map-License.txt">Map data · Folium</a></div><canvas id="plot"></canvas><div id="airportChoices"></div><div id="tip"></div><div id="desc"></div></section>
+<div id="info"></div><div id="list"></div><div id="legend"></div><div id="mapTools" hidden><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="fitRoute">Fit route</button><span>Pinch or scroll to zoom · Drag to pan</span><a href="../Scripts/Map-License.txt">Map data · Folium</a></div><canvas id="plot"></canvas><div id="airportChoices"></div><!-- reading controls --><div id="tip"></div><div id="desc"></div></section>
 <section id="tempTracking" class="temperature-only" hidden><h2>Temperature tracking</h2>
 <p>Raw readings within the flight window. Sensor and units are unverified. Select a flight to explore its timeline.</p>
 <div class="scroll"><table><thead><tr><th>Flight</th><th>Route</th><th>Samples</th><th>Minimum</th><th>Median</th><th>Maximum</th></tr></thead><tbody id="tempRows"></tbody></table></div></section>
@@ -94,7 +94,7 @@ for(const [key,name] of Object.entries(views)){
  const button=document.createElement('button');button.textContent=name;button.dataset.view=key;button.onclick=()=>navigate(key);$('tabs').append(button)}
 function navigate(key){
  if(!Object.hasOwn(views,key))key='compare';
- active=key;
+ active=key;moved=false;
  let keys=categories[category.value][1];
  if(keys.length&&!keys.includes(key)){category.value='all';keys=[]}
  for(const btn of $('tabs').children){
@@ -199,11 +199,14 @@ function mapTarget(e){
  return target
 }
 
+const controls=chartControls('reading',draw);
 function draw(){
  usMap.show(active==="map"||active==="heat");
  const dedicated=Object.hasOwn(tempModes,active),m=dedicated?tempModes[active]:active;
  const all=m==='alt'&&flight.value==='all',f=all?best:flights[+flight.value]||best,s=f.s,k=dedicated&&m!=='tempRate'?13:m==='dose'?7:+metric.value,geo=['map','heat','three'].includes(m),three=m==='three',compare=m==='compare',profile=m==='profile';
  const everyRoute=m==='map'&&flight.value==='all';
+ const filterable=!compare&&!profile&&!everyRoute&&m!=='heat';
+ if(!filterable)controls.off();
  $('routeActions').hidden=m!=='map';
  $('allTrips').disabled=everyRoute;
  $('measure').hidden=(dedicated&&m!=='tempRate')||everyRoute||['compare','profile','dose'].includes(m);
@@ -231,12 +234,28 @@ function draw(){
  const rows=group.data.filter(r=>r[k]!=null&&(m==='tempRate'?r[13]!=null:['time','dose'].includes(m)||r[0]!=null)&&(m!=='phase'||['ascent','descent'].includes(r[6])));
  if(all&&rows.length){
  const color=palette[measured.indexOf(group)%palette.length],name=group.s.flight_id;
- const item=document.createElement('span');item.style.borderColor=color;item.textContent=name+' · '+fmt(rows.length);legend.append(item);
+
  for(const row of rows)owners.set(row,{color,name,index:flights.indexOf(group)})}
  return rows});
+ if(filterable){
+  data=controls.filter(data,k,m==='time'||m==='dose');
+  $('readingAverageLabel').hidden=geo||!data.length;
+  if(geo)$('readingWindow').hidden=true;
+  if(all){
+   const totals=new Map();
+   for(const row of data){const name=owners.get(row).name;totals.set(name,(totals.get(name)||0)+1)}
+   legend.replaceChildren();
+   for(const group of measured){
+    const name=group.s.flight_id;
+    if(!totals.has(name))continue;
+    const item=document.createElement('span');item.style.borderColor=palette[measured.indexOf(group)%palette.length];
+    item.textContent=name+' · '+fmt(totals.get(name));legend.append(item)
+   }
+  }
+ }
  if(all)info.textContent='All flights · '+legend.children.length+' of '+flights.length+' flights with usable readings · '+fmt(data.length)+' points';
  if(!data.length&&!geo){
- plot.hidden=true;desc.textContent=k===13?'No temperature samples for this selection.':m==='tempRate'?'No paired values for this measurement. Try a different rate or device.':m==='dose'?'Cumulative dose requires verified dose-rate units. The current exports have no confirmed conversion. Choose Rate over time to inspect the original measurements.':k>=7?'No confirmed conversion for this measurement. Configure the recording units in Scripts/config.yaml to enable this view.':'No matching radiation measurements for this view.';return}
+ plot.hidden=true;desc.textContent=filterable&&$('readingControls').hidden===false?'All matching samples are hidden. Uncheck Hide marked outliers to see them.':k===13?'No temperature samples for this selection.':m==='tempRate'?'No paired values for this measurement. Try a different rate or device.':m==='dose'?'Cumulative dose requires verified dose-rate units. The current exports have no confirmed conversion. Choose Rate over time to inspect the original measurements.':k>=7?'No confirmed conversion for this measurement. Configure the recording units in Scripts/config.yaml to enable this view.':'No matching radiation measurements for this view.';return}
  let unit=k===13?temperatureLabel:profile?'Altitude · ft':m==='dose'?'Sampled dose · µSv':metric.selectedOptions[0].text;
  const rot=angle.value*Math.PI/180,mid=f.path[Math.floor(f.path.length/2)];
  function xy(r){
@@ -283,11 +302,26 @@ function draw(){
  if(m==='box'||m==='heat'){
  let groups=new Map();for(let r of data){let key=m==='box'?xy(r)[0]:[Math.floor(r[0]*4),Math.floor(r[1]*4)].join(',');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r[k])}
  for(let [key,g] of groups){g.sort((a,b)=>a-b);let q=p=>g[Math.floor((g.length-1)*p)];
- if(m==='box'){let x=X(key),d=W*1.5/hi;line(x,Y(q(0)),x,Y(q(1)),(light?'#155d78':'#8ddde9'));ctx.fillStyle='#4dcab8';ctx.fillRect(x-d,Y(q(.75)),2*d,Y(q(.25))-Y(q(.75)));line(x-d,Y(q(.5)),x+d,Y(q(.5)),'#102532');hits.push([x,Y(q(.5)),(key-2.5)+'–'+(key+2.5)+'k ft · median '+scale.format(q(.5))+' · n = '+g.length])}
+ if(m==='box'){let x=X(key),d=W*1.5/hi;line(x,Y(q(0)),x,Y(q(1)),(light?'#155d78':'#8ddde9'));ctx.fillStyle='#4dcab838';ctx.fillRect(x-d,Y(q(.75)),2*d,Y(q(.25))-Y(q(.75)));line(x-d,Y(q(.5)),x+d,Y(q(.5)),light?'#102532':'#c3fff3');hits.push([x,Y(q(.5)),(key-2.5)+'–'+(key+2.5)+'k ft · median '+scale.format(q(.5))+' · n = '+g.length])}
  else{let [a,b]=key.split(',').map(Number),v=g.reduce((a,b)=>a+b,0)/g.length,x=X(a/4+.125),y=Y(b/4+.125);ctx.fillStyle=color(v);ctx.fillRect(x-4,y-4,8,8);hits.push([x,y,'Cell mean '+scale.format(v)+' · n = '+g.length])}}
+ if(m==='box'){
+  ctx.fillStyle=light?'#006b62a8':'#70efdaa8';
+  data.forEach((r,i)=>{
+   const x=X(xy(r)[0])+((i*.618033989)%1-.5)*W*2.8/hi,y=Y(r[k]);
+   ctx.beginPath();ctx.arc(x,y,1.7,0,Math.PI*2);ctx.fill();
+   hits.push([x,y,r[8]+' · '+fmt(r[2])+' ft · '+scale.format(r[k]),null,r])
+  })
+ }
  }else{
  ctx.globalAlpha=geo?.85:.48;
- for(let r of data){let [a,b]=xy(r),x=X(a),y=Y(b);ctx.fillStyle=all?owners.get(r).color:geo?color(r[k]):m==='phase'&&r[6]==='descent'?(light?'#b94a00':'#ff9d55'):(light?'#007868':'#49ddc4');ctx.beginPath();ctx.arc(x,y,geo?2.6:2,0,Math.PI*2);ctx.fill();hits.push([x,y,(all?owners.get(r).name+' · ':'')+r[11]+' · '+r[8]+' · '+scale.format(r[k])+(k===13?' raw temperature':showTemperature&&r[13]!=null?' · Temp '+fmt(r[13])+' raw':'')+' · '+(r[2]==null?'position unavailable':(m==='alt'?Math.round(r[2]):fmt(r[2]))+' ft · '+r[6]),all?owners.get(r).index:null])}ctx.globalAlpha=1}
+ for(let r of data){let [a,b]=xy(r),x=X(a),y=Y(b);ctx.fillStyle=all?owners.get(r).color:geo?color(r[k]):m==='phase'&&r[6]==='descent'?(light?'#b94a00':'#ff9d55'):(light?'#007868':'#49ddc4');ctx.beginPath();ctx.arc(x,y,geo?2.6:2,0,Math.PI*2);ctx.fill();hits.push([x,y,(all?owners.get(r).name+' · ':'')+r[11]+' · '+r[8]+' · '+scale.format(r[k])+(k===13?' raw temperature':showTemperature&&r[13]!=null?' · Temp '+fmt(r[13])+' raw':'')+' · '+(r[2]==null?'position unavailable':(m==='alt'?Math.round(r[2]):fmt(r[2]))+' ft · '+r[6]),all?owners.get(r).index:null,r])}ctx.globalAlpha=1}
+ if(filterable&&!geo)controls.meanLine(ctx,r=>r[k],r=>r[3],t=>X(t/60),Y,L,L+W,MAX_RAD,r=>r[11]);
+ if(!hideMarks&&filterable)for(const [x,y,,,row] of hits)if(row)controls.highlight(ctx,row,x,y);
+ const picked=controls.selected();
+ if(picked){
+  const mark=hits.find(h=>h[4]===picked);
+  if(mark)controls.ring(ctx,picked,mark[0],mark[1])
+ }
  if(base){
   base.endpoints();
   if(data.length){
@@ -339,10 +373,13 @@ plot.onclick=e=>{
   const dismiss=document.createElement('button');dismiss.textContent='Close';dismiss.onclick=()=>choices.replaceChildren();choices.append(dismiss);
   return
  }
- if(!isAltitude(active)||flight.value!=='all')return;
- const mark=closestMark(e,6);
- if(mark?.[3]==null)return;
- flight.value=String(mark[3]);flight.onchange()
+ if(moved&&e.detail!==0)return;
+ const mark=closestMark(e,10);
+ if(!mark?.[4]){controls.select(null);draw();return}
+ if(isAltitude(active)&&flight.value==='all'){
+  flight.value=String(mark[3]);flight.onchange()
+ }
+ controls.select(mark[4],mark[2]);draw()
 };
 flight.onchange=()=>{if(active==='map'){selectMap(flight.value);return}if(isAltitude(active))altSelection=flight.value;if(flight.value!=='all')selected=+flight.value;draw()};
 metric.onchange=draw;angle.oninput=draw;window.onresize=draw;

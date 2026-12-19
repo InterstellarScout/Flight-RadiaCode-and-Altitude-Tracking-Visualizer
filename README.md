@@ -24,6 +24,15 @@ Open `Flight Rad Logs/main.html` in a browser. On macOS, use `open "Flight Rad L
 * **Knowledge** lists the flights, reported heights and sample counts by altitude. Download the 1,000 ft bands for analysis.
 * **Recordings** shows detector series with linked positions, a measurement inspector, and CSV export. The shared collection uses aircraft positions. Time-series points without coordinates stay visible.
 
+## Mark outliers and show averages
+
+For automatic saving, run `python3 visualize.py` from the project root. Keep the terminal open while you work. The launcher opens a local browser tab, serves generated pages on 127.0.0.1 and saves your choices to `.local/outliers.json`. Press Ctrl+C to stop. Run `python3 build.py` again after adding recordings.
+
+* Select a dot on Home, a dashboard reading chart or the recording viewer, then choose **Mark outlier**. The selected measurement disappears while **Hide marked outliers** is checked. Uncheck it to show the points again without clearing the marks. Select a marked point and choose **Unmark outlier** to remove its mark.
+* Marks apply to one measurement channel. Hiding a dose-rate point leaves its count rate and temperature available. Charts rescale and recalculate their averages. Recorded values, flight summaries, integrated dose calculations and CSV downloads remain unchanged.
+* Turn on **Average line** to display a trailing 60-second sample mean or select **Overall average** for a horizontal line. Time plots break the rolling line at recording gaps. Non-time scatter plots show the overall mean. Each visible sample carries equal weight.
+* Directly opened HTML uses browser storage where available. Storage for local files may be separate per page. Choose **Outlier file → Download copy** or **Load file** to transfer your settings. Loading replaces your active marks. The private JSON file contains opaque sample IDs, measurement channels and the visibility setting. Git ignores the file and release ZIPs exclude it.
+
 ## Reading scales
 
 Charts automatically fit the visible readings when you change flights, devices, sessions or measurements. Each axis includes a small margin so you can see changes even when a detector has a high baseline. All flights on the same plot share one scale. Compare the tick labels when switching charts. Scaling preserves every measured value and does not calibrate one detector against another.
