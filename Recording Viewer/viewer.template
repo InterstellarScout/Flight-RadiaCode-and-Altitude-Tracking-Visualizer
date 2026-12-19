@@ -28,7 +28,7 @@ canvas{display:block;width:100%;height:clamp(260px,36vh,480px);cursor:crosshair;
 <div id="stats" class="grid"></div>
 <div class="plots"><article><div class="row"><h2>GPS track</h2><small>North ↑</small></div><canvas id="map"></canvas><small id="scale"></small></article>
 <article><div class="row"><h2 id="series"></h2><small>Elapsed time · auto scale</small></div><canvas id="timeline"></canvas><small>Select a point to locate it on both charts.</small></article></div>
-<article><div class="row"><h2>Measurement inspector</h2><em id="index"></em></div><p id="detail"></p><input id="scrub" type="range" aria-label="Measurement" min="0" value="0" step="1"></article>
+<!-- reading controls --><article><div class="row"><h2>Measurement inspector</h2><em id="index"></em></div><p id="detail"></p><input id="scrub" type="range" aria-label="Measurement" min="0" value="0" step="1"></article>
 <footer><p id="source"></p>Raw values retain the original export scale. Gaps over 60 seconds break the trace. Files added here stay in this tab until closed.</footer></section></main>
 <script>
 /* THEME */
@@ -44,6 +44,15 @@ function devices(){
 }
 scope.onchange=()=>{const r=lib.find(r=>!scope.value||r.devices===scope.value);$('search').value='';if(r)choose(r)};
 
+// Local drag-and-drop files lack a pipeline sample ID. Use a stable row fingerprint.
+function localSample(name,device,r,i){
+ const text=JSON.stringify([name,device,r.date,i]);
+ return [1,17,257].map(seed=>{
+  let hash=seed;
+  for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),16777619);
+  return (hash>>>0).toString(16).padStart(8,'0')
+ }).join('')
+}
 function ingest(name,j,prepared=false){
  if(!Array.isArray(j?.markers)||!j.markers.length||!j.markers.every(m=>Number.isFinite(m.date)&&(Number.isFinite(m.doseRate)||Number.isFinite(m.countRate))&&Math.abs(m.date)<8640000000000))throw Error('Unsupported JSON track');
  const sources=Array.isArray(j.devices)?j.devices:[j.devices||j.device];
@@ -54,6 +63,7 @@ function ingest(name,j,prepared=false){
  const fingerprint=device+'|'+j.markers.map(m=>JSON.stringify(Object.entries(m).sort(([a],[b])=>a.localeCompare(b)))).sort().join('\n');
  if(keys.has(fingerprint)){const old=keys.get(fingerprint);if(!old.names.includes(name))old.names.push(name);return old}
  const data=j.markers.slice().sort((a,b)=>a.date-b.date),periods=j.periods||[];
+ data.forEach((r,i)=>{if(!prepared||!/^[a-f0-9]{24}$/.test(r.sample_id))r.sample_id=localSample(name,device,r,i)});
  for(const r of data)r.session=periods.findIndex(p=>r.date>=p.start&&r.date<=p.end);
  const rec={names:[name],title:j.title||name,devices:device,data,start:data[0].date,periods};
  keys.set(fingerprint,rec);lib.push(rec);return rec
@@ -76,6 +86,8 @@ function choose(r){
  for(const i of new Set(r.data.map(m=>m.session)))p.add(new Option(i<0?'Outside sessions':'Session '+(i+1),i));
  p.value='all';refresh()
 }
+const controls=chartControls('reading',refresh);
+let unfiltered=[];
 function refresh(){
  const p=$('period').value;rows=current.data.filter(m=>p==='all'||m.session===+p);key=$('rate').value;
  const canShow=showTemperature&&rows.some(m=>Number.isFinite(m.temp));
@@ -83,14 +95,20 @@ function refresh(){
  if(key==='temp'&&!canShow)key=$('rate').value='doseRate';
  const available=rows.filter(m=>Number.isFinite(m[key]));
  if(!available.length){key=key==='doseRate'?'countRate':'doseRate';$('rate').value=key}
- rows=rows.filter(m=>Number.isFinite(m[key]));
+ unfiltered=rows.filter(m=>Number.isFinite(m[key]));
+ rows=controls.filter(unfiltered,key);
+ for(const id of ['map','timeline','scrub'])$(id).hidden=!rows.length;
+ if(!rows.length){
+  $('when').textContent='All samples are hidden. Uncheck Hide marked outliers to see them.';
+  $('stats').replaceChildren();for(const id of ['index','detail','scale'])$(id).textContent='';return
+ }
  $('when').textContent=stamp(rows[0].date)+'  –  '+stamp(rows.at(-1).date)+'  ·  '+current.devices;
  $('series').textContent=key==='temp'?'Temperature · units and sensor unverified':key==='doseRate'?'Dose rate · raw':'Count rate · raw';
  const sorted=rows.map(r=>r[key]).sort((a,b)=>a-b),n=sorted.length;
  $('stats').replaceChildren();
  for(const [label,value] of [['Readings',n],['Minimum',sorted[0]],['Median',(sorted[(n-1)>>1]+sorted[n>>1])/2],['Maximum',sorted.at(-1)]]){
  const el=document.createElement('div'),v=document.createElement('strong'),t=document.createElement('small');el.className='stat';v.textContent=fmt(value);t.textContent=label;el.append(t,v);$('stats').append(el)}
- $('scrub').max=n-1;$('scrub').value=0;draw()
+ $('scrub').max=n-1;$('scrub').value=Math.max(0,rows.indexOf(controls.selected()));draw()
 }
 function draw(){
  if(!rows.length)return;
@@ -116,17 +134,21 @@ function draw(){
  g.globalAlpha=.76;
  xy.forEach(([x,y],j)=>{if(!Number.isFinite(x))return;const m=rows[j],last=rows[j-1],color='hsl('+(200-165*(m[key]-low)/(high-low||1))+',90%,65%)';
  if(key!=='temp'&&last&&(!map||located(last))&&m.date-last.date<=60&&m.session===last.session)line(...xy[j-1],x,y,map?'#526c7d':'#478b99');
- g.fillStyle=color;g.fillRect(x-1.3,y-1.3,2.6,2.6)});
- g.globalAlpha=1;const [x,y]=xy[i];if(!Number.isFinite(x))continue;if(!map)line(x,20,x,H+20,(light?'#28465a99':'#ffffff88'));
+ g.fillStyle=color;g.fillRect(x-1.3,y-1.3,2.6,2.6);controls.highlight(g,m,x,y)});
+ g.globalAlpha=1;
+ if(!map)controls.meanLine(g,m=>m[key],m=>m.date,t=>L+(t-rows[0].date)/(duration||1)*W,v=>20+H*(1-scale.ratio(v)),L,L+W,60,m=>m.session);
+ const [x,y]=xy[i];if(!Number.isFinite(x))continue;if(!map)line(x,20,x,H+20,(light?'#28465a55':'#ffffff44'));
  g.beginPath();g.arc(x,y,6,0,Math.PI*2);g.strokeStyle=(light?'#183148':'#fff');g.lineWidth=2;g.stroke();
  }
 }
 for(const id of ['map','timeline'])$(id).onclick=e=>{
- let idx=0,min=Infinity;points[id].forEach(([x,y],i)=>{let d=(x-e.offsetX)**2+(y-e.offsetY)**2;if(d<min){min=d;idx=i}});if(min<Infinity){$('scrub').value=idx;draw()}
+ let idx=0,min=Infinity;points[id].forEach(([x,y],i)=>{let d=(x-e.offsetX)**2+(y-e.offsetY)**2;if(d<min){min=d;idx=i}});if(min<144){
+  $('scrub').value=idx;controls.select(rows[idx],stamp(rows[idx].date)+' · '+rows[idx][key]);draw()
+ }
 };
 $('export').onclick=()=>{
  const fields=['date','lat','lon','doseRate','countRate','session','altitude_ft','device_altitude_m','temp'];
- const csv=['timestamp_utc,unix_seconds,latitude,longitude,dose_rate_raw,count_rate_raw,session,altitude_ft,device_altitude_m,temperature_raw',...rows.map(m=>[new Date(m.date*1000).toISOString(),...fields.map(k=>k==='session'?m.session+1:k==='temp'&&!Number.isFinite(m.temp)?'':m[k])].join(','))].join('\r\n');
+ const csv=['timestamp_utc,unix_seconds,latitude,longitude,dose_rate_raw,count_rate_raw,session,altitude_ft,device_altitude_m,temperature_raw',...unfiltered.map(m=>[new Date(m.date*1000).toISOString(),...fields.map(k=>k==='session'?m.session+1:k==='temp'&&!Number.isFinite(m.temp)?'':m[k])].join(','))].join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=current.names[0].split('/').pop().replace(/\.rctrk$/i,'')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 };
 async function loadFiles(files){
@@ -136,7 +158,7 @@ async function loadFiles(files){
 }
 $('add').onclick=()=>$('files').click();$('files').onchange=e=>{loadFiles(Array.from(e.target.files));e.target.value=''};
 window.ondragover=e=>e.preventDefault();window.ondrop=e=>{e.preventDefault();loadFiles(e.dataTransfer.files)};
-$('search').oninput=browse;$('scrub').oninput=draw;$('period').onchange=$('rate').onchange=refresh;
+$('search').oninput=browse;$('scrub').oninput=()=>{controls.select(null);draw()};$('period').onchange=$('rate').onchange=refresh;
 $('zone').onchange=()=>{browse();refresh()};window.onresize=()=>{if(rows.length)draw()};
 for(const [name,j] of LIBRARY_DATA){try{ingest(name,j,true)}catch{$('notice').textContent+='Skipped '+name+' '}}
 devices();browse();if(lib.length)choose(lib[0]);

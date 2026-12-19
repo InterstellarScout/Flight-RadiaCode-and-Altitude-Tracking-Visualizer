@@ -43,12 +43,12 @@ body.light{color-scheme:light;--bg:#edf3f6;--panel:#fff;--line:#cedde6;--muted:#
 <div class="stats" id="stats"></div>
 <article><div class="row"><h2>Altitude and radiation</h2><select id="metric" aria-label="Radiation measurement"><option value="4">Dose rate · raw</option><option value="5">Count rate · raw</option></select></div>
 <canvas id="plot" aria-label="Altitude and measured radiation over time"></canvas>
-<div id="detail"></div><input type="range" id="scrub" min="0" step="1" aria-label="Inspect sample">
+<!-- reading controls --><div id="detail"></div><input type="range" id="scrub" min="0" step="1" aria-label="Inspect sample">
 <div class="row"><small>Move across the chart or use the slider to inspect a reading. Reading axes fit the selected data. Breaks indicate missing data.</small><a id="scatter">Altitude vs. radiation ↗</a></div></article>
 <article class="temperature-only" id="temperaturePanel">
 <div class="row"><h2>Temperature over time</h2><a id="tempLink">Explore temperature ↗</a></div>
 <p id="tempSummary"></p><canvas id="tempPlot" aria-label="Recorded temperature against UTC, unverified units"></canvas>
-<div class="row"><small id="tempReading"></small><small>Raw export · sensor and units unverified</small></div>
+<!-- thermal controls --><div class="row"><small id="tempReading"></small><small>Raw export · sensor and units unverified</small></div>
 </article>
 <footer class="row"><p id="note"></p><label class="temperature-toggle"><input id="showTemperature" type="checkbox" checked>Show temperature</label><button id="bottomTheme" type="button">Switch theme</button></footer></main>
 <script>
@@ -145,10 +145,26 @@ function surface(id){
  return {g,w,h,line,dot,text}
 }
 const usMap=routeMap($('route'),draw);
+const reading=chartControls('reading',draw),thermal=chartControls('thermal',draw);
+const plotMarks={plot:[],tempPlot:[]};
+function selectDot(e,id,controls){
+ let nearest=null,distance=12;
+ for(const mark of plotMarks[id]){
+  const d=Math.hypot(mark[0]-e.offsetX,mark[1]-e.offsetY);
+  if(d<distance){nearest=mark;distance=d}
+ }
+ if(!nearest){controls.select(null);inspect(e);return}
+ const row=nearest[2],k=id==='plot'?+metric.value:13;
+ range.value=samples.indexOf(row);
+ controls.select(row,clock(row[3])+' UTC · '+row[k]);draw()
+}
 function drawTemperature(r){
  $('tempReading').textContent=s.temperature_samples?clock(r[3])+' UTC · '+(r[13]==null?'No sample':fmt(r[13])):'';
- if(!s.temperature_samples)return;
- const {w,h,line,text,dot,g}=surface('tempPlot'),scale=readingScale([s.temperature_min,s.temperature_max],true);
+ plotMarks.tempPlot=[];
+ const visible=thermal.filter(data.filter(p=>p[13]!=null),13);
+ $('tempPlot').hidden=!visible.length;
+ if(!visible.length)return;
+ const {w,h,line,text,dot,g}=surface('tempPlot'),scale=readingScale(visible.map(p=>p[13]),true);
  const X=t=>54+(w-72)*t/elapsed,Y=v=>18+(1-scale.ratio(v))*(h-52);
  const inkTemp=light?'#a13357':'#ff94b0';
  for(let j=0;j<=2;j++){
@@ -159,9 +175,14 @@ function drawTemperature(r){
  const ticks=w<500?3:6;
  for(let j=0;j<=ticks;j++){const t=elapsed*j/ticks;text(clock(t).slice(0,5),X(t),h-10,muted,'center')}
  g.globalAlpha=.72;
- for(const p of data)if(p[13]!=null)dot(X(p[3]),Y(p[13]),1.6,inkTemp);
- g.globalAlpha=1;line(X(r[3]),12,X(r[3]),h-29,ink);
- if(r[13]!=null)dot(X(r[3]),Y(r[13]),4,ink)
+ for(const p of visible){
+  const x=X(p[3]),y=Y(p[13]);dot(x,y,1.6,inkTemp);plotMarks.tempPlot.push([x,y,p]);thermal.highlight(g,p,x,y)
+ }
+ g.globalAlpha=1;
+ thermal.meanLine(g,p=>p[13],p=>p[3],X,Y,54,w-18,MAX_RAD,p=>p[11]);
+ line(X(r[3]),12,X(r[3]),h-29,ink+'55');
+ if(visible.includes(r))dot(X(r[3]),Y(r[13]),3,ink);
+ const picked=thermal.selected();if(picked)thermal.ring(g,picked,X(picked[3]),Y(picked[13]))
 }
 function draw(){
  const r=samples[+range.value],k=+metric.value;
@@ -175,20 +196,26 @@ function draw(){
  if(r[0]!=null){dot(...xy(r),7,ink);dot(...xy(r),5,'#dd8731')}
  }
  const {w,h,line,dot,text,g}=surface('plot'),W=w-72,X=t=>54+W*t/elapsed;
- const maxAlt=Math.max(1,Math.ceil(s.max_altitude_ft/5000)*5000),scale=readingScale(data.map(p=>p[k]));
+ const visible=reading.filter(data.filter(p=>p[k]!=null),k);
+ plotMarks.plot=[];
+ const maxAlt=Math.max(1,Math.ceil(s.max_altitude_ft/5000)*5000),scale=readingScale(visible.map(p=>p[k]));
  const Y=p=>125-90*p[2]/maxAlt,Z=p=>270-90*scale.ratio(p[k]);
  text('Altitude · ft',54,18,mint);text(scale?metric.selectedOptions[0].text+' · auto scale':'No comparable readings for this channel',54,163,gold);
  for(let j=0;j<=2;j++){for(const y of [125,270]){line(54,y-45*j,w-18,y-45*j,light?'#c8dbe3':'#2a4254');if(y===125||scale)text(y===125?fmt(maxAlt*j/2):scale.tick(j/2),48,y-45*j+4,muted,'right')}}
  const ticks=w<500?3:6;
  for(let j=0;j<=ticks;j++){const t=elapsed*j/ticks,x=X(t);line(x,35,x,125,light?'#dae7ee':'#23394b');line(x,180,x,270,light?'#dae7ee':'#23394b');text(clock(t).slice(0,5),x,293,muted,'center')}
  path.forEach((p,i)=>{const a=path[i-1];dot(X(p[3]),Y(p),1,mint);if(a&&p[3]-a[3]<=GAP_LIMIT)line(X(a[3]),Y(a),X(p[3]),Y(p),mint,2)});
- g.globalAlpha=.66;data.filter(p=>p[k]!=null).forEach(p=>dot(X(p[3]),Z(p),1.5,gold));g.globalAlpha=1;
- const x=X(r[3]);line(x,32,x,128,ink);line(x,177,x,273,ink);if(r[2]!=null)dot(x,Y(r),4,ink);if(r[k]!=null&&data.length)dot(x,Z(r),4,ink)
+ g.globalAlpha=.66;
+ for(const p of visible){const x=X(p[3]),y=Z(p);dot(x,y,1.6,gold);plotMarks.plot.push([x,y,p]);reading.highlight(g,p,x,y)}
+ g.globalAlpha=1;
+ reading.meanLine(g,p=>p[k],p=>p[3],X,v=>270-90*scale.ratio(v),54,w-18,MAX_RAD,p=>p[11]);
+ const picked=reading.selected();if(picked)reading.ring(g,picked,X(picked[3]),Z(picked));
+ const x=X(r[3]);line(x,32,x,128,ink+'55');line(x,177,x,273,ink+'55');if(r[2]!=null)dot(x,Y(r),4,ink);if(visible.includes(r))dot(x,Z(r),3,ink)
 }
 function inspect(e){
  const target=(e.offsetX-54)/($('plot').clientWidth-72)*elapsed;
  let a=0,b=samples.length-1;while(a<b){const mid=(a+b)>>1;if(samples[mid][3]<target)a=mid+1;else b=mid}
  range.value=a&&target-samples[a-1][3]<samples[a][3]-target?a-1:a;draw()
 }
-$('tempPlot').onpointermove=inspect;$('tempPlot').onclick=inspect;$('plot').onpointermove=inspect;$('plot').onclick=inspect;range.oninput=draw;metric.onchange=refresh;window.onresize=draw;fromAddress();
+$('tempPlot').onpointermove=inspect;$('tempPlot').onclick=e=>selectDot(e,'tempPlot',thermal);$('plot').onpointermove=inspect;$('plot').onclick=e=>selectDot(e,'plot',reading);range.oninput=draw;metric.onchange=refresh;window.onresize=draw;fromAddress();
 </script></html>

@@ -5,7 +5,7 @@ HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
 sys.path[:0]=[str(ROOT/'Interface'),str(ROOT/'Flight Rad Logs/Scripts')]
 import layout
-from devices import device_name
+from devices import device_name, sample_id
 
 def flight_tracks():
     table=ROOT/'Flight Rad Logs/Processed/Combined-Flights.csv'
@@ -15,7 +15,7 @@ def flight_tracks():
             for row in csv.DictReader(inp):
                 key=row['flight_id'],row['source'],row['device']
                 from datetime import datetime
-                point={'date':datetime.fromisoformat(row['timestamp_utc'].replace('Z','+00:00')).timestamp()}
+                point={'sample_id':sample_id(row),'date':datetime.fromisoformat(row['timestamp_utc'].replace('Z','+00:00')).timestamp()}
                 for raw,out in [('latitude','lat'),('longitude','lon'),('dose_rate_raw','doseRate'),
                                 ('count_rate_raw','countRate'),('altitude_ft','altitude_ft'),
                                 ('device_altitude_m','device_altitude_m'),('temperature_raw','temp')]:

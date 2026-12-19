@@ -9,7 +9,7 @@ sys.path.insert(0,str(UI))
 sys.path.insert(0,str(ROOT/'Scripts'))
 import layout
 from layout import render
-from devices import catalog_devices, device_name, tufty, covered, median_text, height_bands
+from devices import sample_id, catalog_devices, device_name, tufty, covered, median_text, height_bands
 KNOWLEDGE=ROOT.parent/'knowledge'
 
 from reports import generate
@@ -329,7 +329,7 @@ Reported altitude can be barometric. Flight phases are estimates. Sensor averagi
             detail=[item.replace('Median raw dose rate','Median µSv/h').replace('Median raw count rate','Median cps').replace('Integrated sampled dose unavailable without confirmed units.','Choose a device for dose integration.') for item in detail]
         (notes/f'{fid}.md').write_text('\n'.join(detail+['',method,'[[Flight Radiation Analysis]]']))
         charts.append(dict(s=s,path=[[pts[t][1],pts[t][0],pts[t][2],t-ts[0]] for t in ts],
-            data=[[r.get(k) for k in 'longitude latitude altitude_ft elapsed_seconds dose_rate_raw count_rate_raw flight_phase cumulative_dose_usv timestamp_utc dose_rate_usvh count_rate_cps device device_altitude_m temperature_raw'.split()] for r in displayed]))
+            data=[[r.get(k) for k in 'longitude latitude altitude_ft elapsed_seconds dose_rate_raw count_rate_raw flight_phase cumulative_dose_usv timestamp_utc dose_rate_usvh count_rate_cps device device_altitude_m temperature_raw'.split()]+[sample_id(r)] for r in displayed]))
     save(P/'Altitude-Bands.csv',list(height_bands(allrows)),'flight_id lower_ft upper_exclusive_ft devices device_seconds readings mean_dose_rate_usvh n_dose_rate_usvh mean_count_rate_cps n_count_rate_cps'.split())
     save(P/'Combined-Flights.csv',allrows,FIELDS)
     save(P/'Flight-Summary.csv',summary)
@@ -357,7 +357,7 @@ if __name__=='__main__':
     args=parser.parse_args()
     previous=None
     while True:
-        files=[*inputs('Flight Telemetry','csv'),*inputs('RadiaCode','rctrk'),*inputs('Tufty','csv'),*(ROOT/'Raw').glob('settings.json'),KNOWLEDGE/'devices.json',KNOWLEDGE/'flights.json',ROOT/'Scripts/config.yaml',ROOT/'Scripts/home.html',ROOT/'Scripts/view.html',ROOT/'Scripts/route-map.js',ROOT/'Scripts/us-states.json',ROOT/'Scripts/Map-License.txt',UI/'styles.css',UI/'theme.js',UI/'scales.js']
+        files=[*inputs('Flight Telemetry','csv'),*inputs('RadiaCode','rctrk'),*inputs('Tufty','csv'),*(ROOT/'Raw').glob('settings.json'),KNOWLEDGE/'devices.json',KNOWLEDGE/'flights.json',ROOT/'Scripts/config.yaml',ROOT/'Scripts/home.html',ROOT/'Scripts/view.html',ROOT/'Scripts/route-map.js',ROOT/'Scripts/us-states.json',ROOT/'Scripts/Map-License.txt',UI/'styles.css',UI/'theme.js',UI/'scales.js',UI/'chart-controls.js']
         state=[(f,f.stat().st_mtime_ns,f.stat().st_size) for f in files]
         if state!=previous:
             try:

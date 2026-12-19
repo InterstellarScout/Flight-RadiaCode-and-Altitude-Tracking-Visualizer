@@ -28,6 +28,17 @@ def scope_root(label):
 def current_root():
     return scope_root(SCOPE)
 
+def chart_controls(prefix):
+    return f"""<div class="plot-controls" id="{prefix}Controls">
+<label id="{prefix}AverageLabel"><input type="checkbox" id="{prefix}Average">Average line</label>
+<select id="{prefix}Window" hidden aria-label="Average type"><option value="rolling">60-second rolling</option><option value="overall">Overall average</option></select>
+<span id="{prefix}Selection" role="status">Select a dot to inspect or hide it.</span>
+<button id="{prefix}Hide" type="button" disabled>Mark outlier</button>
+<label><input id="{prefix}Toggle" type="checkbox" checked><span id="{prefix}Count">Hide marked outliers</span></label>
+<details><summary>Outlier file</summary><button id="{prefix}Save" type="button">Download copy</button>
+<label>Load file<input id="{prefix}Load" type="file" accept=".json"></label></details>
+<small class="marks-status" role="status"></small></div>"""
+
 def render(template,page,active,style):
     root=current_root()
     viewer=style=='viewer'
@@ -61,7 +72,10 @@ def render(template,page,active,style):
     css=Path(__file__).with_name('styles.css').read_text()
     script=Path(__file__).with_name('theme.js').read_text()
     if style in ('home','dashboard','viewer'):
-        script+=Path(__file__).with_name('scales.js').read_text()
+        for name in ('scales.js','chart-controls.js'):
+            script+='\n'+Path(__file__).with_name(name).read_text()
+        for prefix in ('reading','thermal'):
+            template=template.replace('<!-- '+prefix+' controls -->',chart_controls(prefix))
     if not viewer:
         script+="""
 document.getElementById('deviceScope').onchange=function(){
